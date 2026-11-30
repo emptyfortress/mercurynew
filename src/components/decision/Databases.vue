@@ -369,6 +369,7 @@ q-page.databases(padding :style='backgroundStyle')
 	display: flex;
 	flex-wrap: wrap;
 	column-gap: 0.5rem;
+	margin-top: 1rem;
 	font-size: calc(0.8rem * var(--databases-font-scale));
 }
 
