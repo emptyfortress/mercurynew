@@ -252,13 +252,13 @@ q-page(padding)
 		aria-labelledby='assistant-delete-application-title'
 	)
 		q-card.assistant-delete-dialog(v-if='applicationToDelete')
-			q-btn.close(round color='negative' icon='mdi-close' title='Закрыть' v-close-popup='')
+			q-btn.close(round color='negative' icon='mdi-close' title='Закрыть' v-close-popup)
 			q-card-section
 				h3#assistant-delete-application-title.text-h6.q-my-none Удалить приложение?
 			q-card-section.q-pt-none
 				| Приложение «{{ applicationToDelete.name }}» будет удалено из списка.
 			q-card-actions(align='right')
-				q-btn(flat no-caps color='primary' label='Отмена' v-close-popup='')
+				q-btn(flat no-caps color='primary' label='Отмена' v-close-popup)
 				q-btn(unelevated no-caps color='negative' label='Удалить' @click='deleteApplication')
 </template>
 

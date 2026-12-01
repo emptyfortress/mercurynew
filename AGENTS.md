@@ -36,6 +36,9 @@ Custom CSS is acceptable when it is needed for the intended design.
 
 For modal windows and dialogs, follow `.codex/skills/modal-window.md`.
 
+In Pug templates, write `v-close-popup` without a value to close the current popup.
+An empty assignment such as `v-close-popup=''` causes `vue-tsc` error `TS1003`.
+
 ## Changes
 
 - Do not use `aria-label` attributes in component templates.

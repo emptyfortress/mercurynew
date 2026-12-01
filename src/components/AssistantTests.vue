@@ -146,7 +146,7 @@ onBeforeUnmount(() => clearTimeout(runTimer))
 		aria-labelledby='assistant-test-details-title'
 	)
 		q-card.assistant-tests__dialog(v-if='selectedResult')
-			q-btn.close(round color='negative' icon='mdi-close' title='Закрыть' v-close-popup='')
+			q-btn.close(round color='negative' icon='mdi-close' title='Закрыть' v-close-popup)
 			q-card-section
 				h3#assistant-test-details-title.text-h6.q-my-none {{ selectedResult.test.name }}
 				.text-weight-medium(:class="'text-' + selectedResult.status.color")
@@ -160,7 +160,7 @@ onBeforeUnmount(() => clearTimeout(runTimer))
 		aria-labelledby='assistant-add-test-title'
 	)
 		q-card.assistant-tests__dialog
-			q-btn.close(round color='negative' icon='mdi-close' title='Закрыть' v-close-popup='')
+			q-btn.close(round color='negative' icon='mdi-close' title='Закрыть' v-close-popup)
 			q-form(@submit.prevent='addTest')
 				q-card-section
 					h3#assistant-add-test-title.text-h6.q-my-none Добавить тест
@@ -173,7 +173,7 @@ onBeforeUnmount(() => clearTimeout(runTimer))
 						aria-labelledby='assistant-test-description'
 					)
 				q-card-actions(align='right')
-					q-btn(flat no-caps color='primary' label='Отмена' v-close-popup='')
+					q-btn(flat no-caps color='primary' label='Отмена' v-close-popup)
 					q-btn(
 						unelevated no-caps color='primary' label='Добавить' type='submit'
 						:disable='!canAddTest'
