@@ -50,15 +50,16 @@ function toggleSidebar() {
 
 const applications = useStorage('assistant-applications', [
 	{ id: 'business-trips', name: 'Командировки' },
-	{ id: 'test', name: 'Тест' },
 ], undefined, {
-	mergeDefaults: (stored, defaults) => [
-		...defaults.map((app) => stored.find(({ name }) => name === app.name) ?? app),
-		...stored.filter(({ id, name }) =>
-			id !== 'contracts' && id !== 'service-requests' && !defaults.some((app) => app.name === name)
-		),
-	],
+	mergeDefaults: (stored) => stored.filter(({ id }) =>
+		!['contracts', 'service-requests', 'test'].includes(id)
+	),
 })
+const removedLegacyTest = useStorage('assistant-applications-test-removed', false)
+if (!removedLegacyTest.value) {
+	applications.value = applications.value.filter(({ name }) => name.trim().toLowerCase() !== 'тест')
+	removedLegacyTest.value = true
+}
 const selectedApplicationId = ref(applications.value[0]?.id)
 const selectedApplication = computed(() =>
 	applications.value.find(({ id }) => id === selectedApplicationId.value)
@@ -71,6 +72,8 @@ const filteredApplications = computed(() =>
 const applicationsList = ref<HTMLElement | null>(null)
 const addMenuOpen = ref(false)
 const newApplicationName = ref('')
+const deleteApplicationOpen = ref(false)
+const applicationToDelete = ref<(typeof applications.value)[number]>()
 
 async function addApplication() {
 	const name = newApplicationName.value.trim()
@@ -86,6 +89,28 @@ async function addApplication() {
 	if (applicationsList.value) {
 		applicationsList.value.scrollTop = applicationsList.value.scrollHeight
 	}
+}
+
+function requestApplicationDeletion() {
+	if (!selectedApplication.value) return
+
+	applicationToDelete.value = selectedApplication.value
+	deleteApplicationOpen.value = true
+}
+
+function deleteApplication() {
+	if (!deleteApplicationOpen.value || !applicationToDelete.value) return
+
+	const { id } = applicationToDelete.value
+	const index = applications.value.findIndex((application) => application.id === id)
+	if (index !== -1) {
+		applications.value.splice(index, 1)
+		if (selectedApplicationId.value === id) {
+			const nextApplication = applications.value[index] ?? applications.value[index - 1]
+			selectedApplicationId.value = nextApplication?.id
+		}
+	}
+	deleteApplicationOpen.value = false
 }
 </script>
 
@@ -123,7 +148,8 @@ q-page(padding)
 									MdiApplicationBracesOutline
 							q-item-section
 								q-item-label.ellipsis(:title='application.name') {{ application.name }}
-					.q-pa-sm.text-grey-7(v-if='!filteredApplications.length') Приложения не найдены
+					.q-pa-sm.text-grey-7(v-if='!filteredApplications.length')
+						| {{ applications.length ? 'Приложения не найдены' : 'Список приложений пуст' }}
 				.row.justify-end.q-pa-sm
 					q-btn(round color='primary' icon='mdi-plus' title='Добавить приложение')
 						q-menu(
@@ -166,6 +192,12 @@ q-page(padding)
 						q-btn(unelevated no-caps color='green' size='sm' label='Run')
 						q-btn.q-ml-xs(unelevated no-caps color='primary' size='sm' label='Создать приложение')
 						q-btn.q-ml-xs(flat round color='primary' size='sm' icon='mdi-sync' title='Обновить')
+						q-btn.q-ml-xs(
+							flat round color='negative' size='sm' icon='mdi-delete-outline'
+							title='Удалить приложение' aria-haspopup='dialog'
+							:disable='!selectedApplication'
+							@click='requestApplicationDeletion'
+						)
 				q-tabs.assistant-tabs.q-mt-md.text-primary(
 					v-model='activeTab'
 					align='left'
@@ -214,6 +246,20 @@ q-page(padding)
 					q-tab-panel.q-px-none(name='forms')
 					q-tab-panel.q-px-none(name='tests')
 						AssistantTests
+	q-dialog(
+		v-model='deleteApplicationOpen'
+		backdrop-filter='blur(4px) saturate(150%)'
+		aria-labelledby='assistant-delete-application-title'
+	)
+		q-card.assistant-delete-dialog(v-if='applicationToDelete')
+			q-btn.close(round color='negative' icon='mdi-close' title='Закрыть' v-close-popup='')
+			q-card-section
+				h3#assistant-delete-application-title.text-h6.q-my-none Удалить приложение?
+			q-card-section.q-pt-none
+				| Приложение «{{ applicationToDelete.name }}» будет удалено из списка.
+			q-card-actions(align='right')
+				q-btn(flat no-caps color='primary' label='Отмена' v-close-popup='')
+				q-btn(unelevated no-caps color='negative' label='Удалить' @click='deleteApplication')
 </template>
 
 <style scoped lang="scss">
@@ -250,6 +296,11 @@ q-page(padding)
 
 .assistant-add {
 	width: min(280px, calc(100vw - 32px));
+}
+
+.assistant-delete-dialog {
+	width: 460px;
+	max-width: calc(100vw - 48px);
 }
 
 .assistant-editor {
