@@ -138,6 +138,10 @@ const user = [
 const topLevelKey = (route: any) => route.matched[0]?.path || route.path
 
 const title = computed(() => {
+	if (route.name === 'assistent1') {
+		return 'Центр настройки'
+	}
+
 	if (route.name === 'projects') {
 		return 'Проекты'
 	}
@@ -308,6 +312,7 @@ q-layout(view='hHh LpR fFf')
 						span.q-tab__label Конструкторы и справочники
 				span(v-else) {{ title }}
 			q-btn.settings-search-trigger(
+				v-if='isDecisionsOverview'
 				dense
 				flat
 				no-caps
