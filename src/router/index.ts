@@ -317,6 +317,24 @@ const router = createRouter({
 			},
 		},
 		{
+			path: '/assistent2',
+			name: 'assistent2',
+			component: () => import('@/views/Assistent2.vue'),
+			meta: {
+				toolbar: false,
+				back: false,
+				back1: true,
+				count: 1,
+				save: false,
+			},
+		},
+		{
+			path: '/assistent3',
+			name: 'assistent3',
+			component: () => import('@/views/Assistent3/Workspace.vue'),
+			meta: { toolbar: false, back: false, back1: true, count: 1, save: false },
+		},
+		{
 			path: '/version/:id?',
 			name: 'version',
 			component: () => import('@/views/VersionHistory.vue'),
