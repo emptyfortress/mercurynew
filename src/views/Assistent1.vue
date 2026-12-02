@@ -11,25 +11,27 @@ import MdiApplicationBracesOutline from '@/components/icons/MdiApplicationBraces
 const title = 'ИИ-помощник'
 const activeTab = ref('prompt-designer')
 const editingPlan = ref(false)
-const planText = ref([
-	'1. Настроить карточку «Командировка»',
-	'Добавить сотрудника, место и цель поездки, даты, сумму аванса и вложения.',
-	'',
-	'2. Распределить права по ролям',
-	'Сотрудник заполняет заявку, руководитель согласует, бухгалтер проверяет расходы.',
-	'',
-	'3. Собрать маршрут согласования',
-	'Направлять заявку руководителю, затем бухгалтеру.',
-	'При возврате на доработку уведомлять сотрудника.',
-	'',
-	'4. Подготовить реестр и примеры',
-	'Вывести сотрудника, даты и статус в реестр.',
-	'Заполнить его заявками на разных этапах согласования.',
-	'',
-	'5. Проверить основные сценарии',
-	'Пройти согласование, возврат на доработку и повторную отправку.',
-	'Проверить права доступа и обязательные поля.',
-].join('\n'))
+const planText = ref(
+	[
+		'1. Настроить карточку «Командировка»',
+		'Добавить сотрудника, место и цель поездки, даты, сумму аванса и вложения.',
+		'',
+		'2. Распределить права по ролям',
+		'Сотрудник заполняет заявку, руководитель согласует, бухгалтер проверяет расходы.',
+		'',
+		'3. Собрать маршрут согласования',
+		'Направлять заявку руководителю, затем бухгалтеру.',
+		'При возврате на доработку уведомлять сотрудника.',
+		'',
+		'4. Подготовить реестр и примеры',
+		'Вывести сотрудника, даты и статус в реестр.',
+		'Заполнить его заявками на разных этапах согласования.',
+		'',
+		'5. Проверить основные сценарии',
+		'Пройти согласование, возврат на доработку и повторную отправку.',
+		'Проверить права доступа и обязательные поля.',
+	].join('\n')
+)
 const splitter = ref(15)
 const sidebarOpen = computed(() => splitter.value > 0)
 let expandedSplitter = splitter.value
@@ -48,13 +50,15 @@ function toggleSidebar() {
 	}
 }
 
-const applications = useStorage('assistant-applications', [
-	{ id: 'business-trips', name: 'Командировки' },
-], undefined, {
-	mergeDefaults: (stored) => stored.filter(({ id }) =>
-		!['contracts', 'service-requests', 'test'].includes(id)
-	),
-})
+const applications = useStorage(
+	'assistant-applications',
+	[{ id: 'business-trips', name: 'Командировки' }],
+	undefined,
+	{
+		mergeDefaults: (stored) =>
+			stored.filter(({ id }) => !['contracts', 'service-requests', 'test'].includes(id)),
+	}
+)
 const removedLegacyTest = useStorage('assistant-applications-test-removed', false)
 if (!removedLegacyTest.value) {
 	applications.value = applications.value.filter(({ name }) => name.trim().toLowerCase() !== 'тест')
@@ -189,7 +193,7 @@ q-page(padding)
 								.assistant-editor__type.text-overline Приложение
 								h2.assistant-editor__name {{ selectedApplication.name }}
 					.assistant-editor__actions.row.items-center.no-wrap
-						q-btn(unelevated no-caps color='green' size='sm' label='Run')
+						// q-btn(unelevated no-caps color='green' size='sm' label='Run')
 						q-btn.q-ml-xs(unelevated no-caps color='primary' size='sm' label='Создать приложение')
 						q-btn.q-ml-xs(flat round color='primary' size='sm' icon='mdi-sync' title='Обновить')
 						q-btn.q-ml-xs(
