@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { MarkerType, Position, useVueFlow, VueFlow } from '@vue-flow/core'
+import { Handle, MarkerType, Position, useVueFlow, VueFlow } from '@vue-flow/core'
 import type { Edge, Node } from '@vue-flow/core'
 import { Background, Controls, PanelPosition } from '@vue-flow/additional-components'
 
@@ -20,47 +20,80 @@ watch(
 	}
 )
 
+const participants = {
+	employee: 'Сотрудник',
+	manager: 'Руководитель',
+	accounting: 'Бухгалтер',
+}
+const laneWidth = 196
+const stageWidth = 172
+const lanes = Object.entries(participants).map<Node>(([id, label], index) => ({
+	id: 'lane-' + id,
+	type: 'lane',
+	position: { x: index * (laneWidth - 1), y: 0 },
+	width: laneWidth,
+	height: 396,
+	data: { label },
+	draggable: false,
+	selectable: false,
+	focusable: false,
+}))
+
+function createStage(
+	id: string,
+	label: string,
+	participant: keyof typeof participants,
+	y: number,
+	type = 'default'
+): Node {
+	return {
+		id,
+		type,
+		position: { x: (laneWidth - stageWidth) / 2, y },
+		parentNode: 'lane-' + participant,
+		extent: { range: 'parent', padding: [48, 8, 8] },
+		width: stageWidth,
+		zIndex: 2,
+		class: 'assistant-process__stage',
+		data: { label },
+		sourcePosition: Position.Bottom,
+		targetPosition: Position.Top,
+	}
+}
+
 const nodes = ref<Node[]>([
+	...lanes,
+	createStage('request', 'Подать заявку', 'employee', 62, 'input'),
+	createStage('manager', 'Согласовать заявку', 'manager', 145),
+	createStage('accounting', 'Проверить расходы', 'accounting', 228),
 	{
-		id: 'request',
-		type: 'input',
-		position: { x: 0, y: 0 },
-		data: { label: 'Подать заявку' },
+		...createStage('revision', 'Доработать заявку', 'employee', 228),
+		sourcePosition: Position.Left,
 	},
-	{
-		id: 'manager',
-		position: { x: 230, y: 0 },
-		data: { label: 'Согласование руководителем' },
-	},
-	{
-		id: 'accounting',
-		position: { x: 500, y: 0 },
-		data: { label: 'Проверка бухгалтером' },
-	},
-	{
-		id: 'approved',
-		type: 'output',
-		position: { x: 730, y: 0 },
-		data: { label: 'Заявка согласована' },
-	},
-	{
-		id: 'revision',
-		type: 'output',
-		position: { x: 500, y: 142 },
-		data: { label: 'Вернуть сотруднику на доработку' },
-	},
-].map((node) => ({ ...node, sourcePosition: Position.Right, targetPosition: Position.Left })))
+	createStage('approved', 'Заявка согласована', 'employee', 324, 'output'),
+])
 
 const edges: Edge[] = [
 	{ id: 'request-manager', source: 'request', target: 'manager' },
 	{ id: 'manager-accounting', source: 'manager', target: 'accounting', label: 'Согласовано' },
 	{ id: 'manager-revision', source: 'manager', target: 'revision', label: 'Нужны правки' },
+	{
+		id: 'revision-manager',
+		source: 'revision',
+		target: 'manager',
+		targetHandle: 'resubmit',
+		label: 'Повторная отправка',
+		type: 'smoothstep',
+		pathOptions: { offset: 8 },
+	},
 	{ id: 'accounting-approved', source: 'accounting', target: 'approved' },
 ]
 
 const defaultEdgeOptions = {
 	type: 'smoothstep',
-	markerEnd: MarkerType.ArrowClosed,
+	markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--dark2)' },
+	style: { stroke: 'var(--dark2)' },
+	zIndex: 1,
 	selectable: false,
 }
 
@@ -96,6 +129,14 @@ section(
 			:zoom-on-scroll='false'
 			:prevent-scrolling='false'
 		)
+			template(v-slot:node-lane='{ data }')
+				.assistant-process__lane
+					.assistant-process__lane-title {{ data.label }}
+			template(v-slot:node-default='{ id, data, sourcePosition }')
+				Handle(type='target' :position='Position.Top')
+				Handle(v-if="id === 'manager'" id='resubmit' type='target' :position='Position.Left')
+				div {{ data.label }}
+				Handle(type='source' :position='sourcePosition ?? Position.Bottom')
 			Background(:gap='20' :size='1' pattern-color='var(--my-border-color)')
 			Controls(:position='PanelPosition.BottomRight' :show-interactive='false')
 	.row.justify-start.q-gutter-sm.q-mt-sm(v-if='!selectStages')
@@ -116,10 +157,30 @@ section(
 	overflow: hidden;
 }
 
-.assistant-process__canvas :deep(.vue-flow__node) {
-	width: 176px;
+.assistant-process__canvas :deep(.vue-flow__node-lane) {
+	display: block;
+	margin: 0;
+}
+
+.assistant-process__lane {
+	height: 100%;
+	border: 1px solid var(--my-border-color);
+	background: var(--bgLight);
+}
+
+.assistant-process__lane-title {
+	padding: 0.625rem 0.5rem;
+	border-bottom: 1px solid var(--my-border-color);
+	background: var(--bg-panel);
+	color: var(--dark2);
+	font-weight: 600;
+	text-align: center;
+}
+
+.assistant-process__canvas :deep(.assistant-process__stage) {
 	border-color: var(--my-border-color);
 	color: var(--dark2);
+	font-size: 0.875rem;
 }
 
 .assistant-process_selectable {
