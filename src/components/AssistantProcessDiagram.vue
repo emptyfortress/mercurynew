@@ -1,11 +1,24 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { MarkerType, Position, VueFlow } from '@vue-flow/core'
+import { ref, watch } from 'vue'
+import { MarkerType, Position, useVueFlow, VueFlow } from '@vue-flow/core'
 import type { Edge, Node } from '@vue-flow/core'
 import { Background, Controls, PanelPosition } from '@vue-flow/additional-components'
 
-const emit = defineEmits<{ next: [] }>()
+const props = defineProps<{ selectStages?: boolean }>()
+const emit = defineEmits<{
+	next: []
+	stageChange: [id?: string]
+}>()
 const editing = ref(false)
+const titleId = props.selectStages ? 'assistant-forms-process-title' : 'assistant-process-title'
+const { getSelectedNodes } = useVueFlow()
+
+watch(
+	() => getSelectedNodes.value[0]?.id,
+	(id) => {
+		if (props.selectStages) emit('stageChange', id)
+	}
+)
 
 const nodes = ref<Node[]>([
 	{
@@ -48,6 +61,7 @@ const edges: Edge[] = [
 const defaultEdgeOptions = {
 	type: 'smoothstep',
 	markerEnd: MarkerType.ArrowClosed,
+	selectable: false,
 }
 
 function goNext() {
@@ -57,8 +71,12 @@ function goNext() {
 </script>
 
 <template lang="pug">
-section(aria-labelledby='assistant-process-title')
-	h3#assistant-process-title.text-h6.q-mt-none.q-mb-sm Согласование командировки
+section(
+	:class='{ "assistant-process_selectable": selectStages }'
+	:aria-labelledby='titleId'
+)
+	h3.text-h6.q-mt-none.q-mb-sm(:id='titleId')
+		| {{ selectStages ? 'Схема процесса' : 'Согласование командировки' }}
 	.assistant-process__canvas
 		VueFlow(
 			v-model:nodes='nodes'
@@ -70,14 +88,17 @@ section(aria-labelledby='assistant-process-title')
 			:nodes-draggable='editing'
 			:nodes-connectable='false'
 			:edges-updatable='false'
-			:elements-selectable='false'
+			:elements-selectable='selectStages'
+			:selection-key-code='null'
+			:multi-selection-key-code='null'
+			:edges-focusable='!selectStages'
 			:delete-key-code='null'
 			:zoom-on-scroll='false'
 			:prevent-scrolling='false'
 		)
 			Background(:gap='20' :size='1' pattern-color='var(--my-border-color)')
 			Controls(:position='PanelPosition.BottomRight' :show-interactive='false')
-	.row.justify-start.q-gutter-sm.q-mt-sm
+	.row.justify-start.q-gutter-sm.q-mt-sm(v-if='!selectStages')
 		q-btn(
 			flat no-caps color='primary'
 			:label="editing ? 'Готово' : 'Редактировать'"
@@ -99,5 +120,21 @@ section(aria-labelledby='assistant-process-title')
 	width: 176px;
 	border-color: var(--my-border-color);
 	color: var(--dark2);
+}
+
+.assistant-process_selectable {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+}
+
+.assistant-process_selectable .assistant-process__canvas {
+	flex: 1;
+	min-height: 0;
+}
+
+.assistant-process_selectable :deep(.vue-flow__node.selected) {
+	background: var(--dvviolet);
+	border-color: var(--dark2);
 }
 </style>
