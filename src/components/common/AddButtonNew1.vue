@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import AddAiDialog from '@/components/AddAiDialog.vue'
-import CreateAiDialog from '@/components/CreateAiDialog.vue'
+
+withDefaults(defineProps<{ mode?: 'app' | 'form' | 'list' | 'role' }>(), { mode: 'app' })
 
 const adding = ref(false)
 
@@ -10,7 +11,6 @@ const emit = defineEmits(['create'])
 function createApplication(e: any): void {
 	emit('create', e)
 }
-const aiDialog = ref(false)
 </script>
 
 <template lang="pug">
@@ -18,8 +18,7 @@ const aiDialog = ref(false)
 	.button
 		q-icon(name="mdi-plus" color="white" size="24px")
 
-	AddAiDialog(v-model="adding" @create="createApplication" @goAi="aiDialog = true")
-	CreateAiDialog(v-model="aiDialog" @create='createApplication')
+	AddAiDialog(v-model="adding" :open-assistant="mode === 'app'" @create="createApplication")
 
 </template>
 

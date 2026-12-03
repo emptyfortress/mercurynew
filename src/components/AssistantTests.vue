@@ -11,6 +11,7 @@ type TestCase = {
 	pending?: boolean
 }
 
+const emit = defineEmits<{ runCompleted: [] }>()
 const testCases = ref<TestCase[]>([
 	{
 		id: 'create-request',
@@ -82,6 +83,7 @@ function runTests() {
 		failedTest.value = failedTest.value === 'required-fields' ? 'return-for-rework' : 'required-fields'
 		running.value = false
 		runTimer = undefined
+		emit('runCompleted')
 	}, 3000)
 }
 

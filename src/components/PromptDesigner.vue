@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useStorage } from '@vueuse/core'
 import { uid } from 'quasar'
+import RoleRulesDialog from '@/components/RoleRulesDialog.vue'
 
 type PromptMessage = {
 	id: string
@@ -12,10 +13,11 @@ type PromptMessage = {
 type ProcessParticipant = {
 	id: string
 	name: string
+	roleRule?: string
 }
 
-const props = defineProps<{ applicationId: string }>()
-const emit = defineEmits<{ next: [] }>()
+const props = defineProps<{ applicationId: string; initialApplicationName: string }>()
+const emit = defineEmits<{ next: []; roleRulesReady: [ready: boolean] }>()
 const participantsByApplication = useStorage<Record<string, ProcessParticipant[]>>(
 	'assistant-process-participants',
 	{
@@ -46,11 +48,19 @@ const messages = ref<PromptMessage[]>([
 ])
 const participants = computed(() => participantsByApplication.value[props.applicationId] ?? [])
 const newMessageId = ref<string>()
-const applicationName = ref('Новое приложение')
+const applicationName = ref(props.initialApplicationName)
 const specification = ref('')
 const showSpecification = ref(false)
 const newParticipantName = ref('')
+const roleRulesOpen = ref(false)
+const roleRulesParticipant = ref<ProcessParticipant>()
 const splitter = ref(50)
+
+watch(
+	() => participants.value.length > 0 && participants.value.every(({ roleRule }) => !!roleRule),
+	(ready) => emit('roleRulesReady', ready),
+	{ immediate: true }
+)
 
 function buildSpecification() {
 	specification.value = [
@@ -80,6 +90,15 @@ function removeParticipant(id: string) {
 	if (index !== -1) participants.value.splice(index, 1)
 }
 
+function openRoleRules(participant: ProcessParticipant) {
+	roleRulesParticipant.value = participant
+	roleRulesOpen.value = true
+}
+
+function saveRoleRule(rule?: string) {
+	if (roleRulesParticipant.value) roleRulesParticipant.value.roleRule = rule
+}
+
 function addMessage(index: number) {
 	const message: PromptMessage = { id: uid(), role: 'user', text: '' }
 	messages.value.splice(index, 0, message)
@@ -97,9 +116,11 @@ q-splitter.prompt-designer(
 	v-model='splitter'
 	:limits='[0, 55]'
 	:separator-style="{ backgroundColor: 'var(--my-border-color)' }"
+	before-class='overflow-hidden'
+	after-class='overflow-hidden'
 )
 	template(v-slot:before='')
-		.prompt-designer__discussion.full-height.scroll
+		q-scroll-area.full-height(:content-style="{ paddingRight: '1rem' }")
 			.row.justify-center
 				q-btn(
 					flat dense no-caps size='sm' color='primary' icon='mdi-plus'
@@ -134,8 +155,8 @@ q-splitter.prompt-designer(
 						label='Добавить сообщение' @click='addMessage(index + 1)'
 					)
 	template(v-slot:after='')
-		.prompt-designer__result.full-height.column
-			section.prompt-designer__preview.col
+		q-scroll-area.full-height(:content-style="{ paddingLeft: '1rem', paddingRight: '0.75rem' }")
+			section.prompt-designer__preview
 				.row.items-center.q-gutter-md
 					label.prompt-designer__field-label(for='application-name') Название приложения
 					q-input.prompt-designer__name-input.col(
@@ -162,10 +183,18 @@ q-splitter.prompt-designer(
 						q-item(v-for='participant in participants' :key='participant.id')
 							q-item-section {{ participant.name }}
 							q-item-section(side)
-								q-btn(
-									flat round dense color='primary' icon='mdi-close'
-									title='Удалить участника' @click='removeParticipant(participant.id)'
-								)
+								.row.items-center.no-wrap.q-gutter-xs
+									q-btn(
+										flat round dense size='sm' color='primary' icon='mdi-pencil'
+										title='Редактировать участника'
+										aria-haspopup='dialog'
+										@click='openRoleRules(participant)'
+									)
+									q-btn(
+										flat round dense size='sm' color='primary' icon='mdi-close'
+										title='Удалить участника'
+										@click='removeParticipant(participant.id)'
+									)
 					q-form.prompt-designer__participant-form.row.items-center.q-gutter-sm.q-mt-sm(
 						@submit.prevent='addParticipant'
 					)
@@ -180,23 +209,22 @@ q-splitter.prompt-designer(
 							:disable='!newParticipantName.trim()'
 							type='submit'
 						)
-			.row.items-center.q-gutter-sm.q-mt-xs
+			.row.items-center.q-gutter-x-sm.q-mt-xs.q-pb-xs
 				q-btn(flat no-caps color='primary' label='Очистить' @click='clearSpecification')
 				q-btn(unelevated no-caps color='primary' label='Далее' @click="emit('next')")
+RoleRulesDialog(
+	v-if='roleRulesOpen'
+	v-model='roleRulesOpen'
+	:role='roleRulesParticipant?.name'
+	:pers='roleRulesParticipant?.roleRule'
+	@set='saveRoleRule'
+)
 </template>
 
 <style scoped lang="scss">
 .prompt-designer {
-	height: calc(100dvh - 300px);
-	min-height: 180px;
-}
-
-.prompt-designer__discussion {
-	padding-right: 1rem;
-}
-
-.prompt-designer__result {
-	padding-left: 1rem;
+	flex: 1 1 0;
+	min-height: 0;
 }
 
 .prompt-designer__field-label {

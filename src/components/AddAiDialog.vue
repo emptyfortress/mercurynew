@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { ref, markRaw } from 'vue'
+import { useRouter } from 'vue-router'
 import MdiApplicationBracesOutline from '@/components/icons/list/MdiApplicationBracesOutline.vue'
 import IconList from '@/components/IconList.vue'
 // import { useApps } from '@/stores/apps'
 
+const props = defineProps<{ openAssistant?: boolean }>()
 const modelValue = defineModel<boolean>()
+const router = useRouter()
 
 const MdiApplicationBracesOutline1 = markRaw(MdiApplicationBracesOutline)
 
@@ -15,9 +18,9 @@ const handleCancel = () => {
 
 const form = ref()
 const input = ref()
-const model = ref(null)
+const model = ref<string | null>(null)
 const model1 = ref(null)
-const emit = defineEmits(['create', 'goAi'])
+const emit = defineEmits(['create'])
 const icon = ref(MdiApplicationBracesOutline1)
 
 const resetForm = () => {
@@ -26,14 +29,20 @@ const resetForm = () => {
 }
 
 const submitForm = () => {
+	const applicationName = model.value?.trim()
+	if (!applicationName) return
+
 	emit('create', {
-		label: model.value,
+		label: applicationName,
 		description: model1.value,
 		pic: icon.value,
 		group: 1,
 	})
 	resetForm()
 	modelValue.value = false
+	if (props.openAssistant) {
+		void router.push({ name: 'assistent1', query: { applicationName } })
+	}
 }
 
 const setIcon = (e: any) => {
@@ -41,10 +50,6 @@ const setIcon = (e: any) => {
 }
 
 const name = ref()
-const goAi = () => {
-	modelValue.value = false
-	emit('goAi')
-}
 </script>
 
 <template lang="pug">
@@ -53,11 +58,7 @@ q-dialog(v-model="modelValue" backdrop-filter="blur(4px) saturate(150%)")
 		q-btn.close(round color="negative" icon="mdi-close" v-close-popup)
 		q-card-section
 			.text-h6 Новое приложение
-			div
-				span Воспользуйтесь помощью ИИ-ассистента
-				q-btn.q-ml-lg(unelevated color="primary" label="ИИ-ассистент" @click="goAi") 
 
-		.q-ml-md или создайте приложение вручную:
 		q-form(ref='form' @submit="submitForm")
 			q-card-section
 				label Название:
@@ -67,7 +68,7 @@ q-dialog(v-model="modelValue" backdrop-filter="blur(4px) saturate(150%)")
 					dense
 					clearable
 					outlined
-					:rules="[val => !!val || 'Это обязательное поле']"
+					:rules="[val => !!val?.trim() || 'Это обязательное поле']"
 					hint='Название должно быть уникальным'
 					)
 

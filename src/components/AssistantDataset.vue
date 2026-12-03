@@ -1,12 +1,19 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { uid } from 'quasar'
 import type { QTableColumn } from 'quasar'
 
 type DatasetRow = Record<string, string> & { id: string }
 
+const emit = defineEmits<{ datasetReady: [ready: boolean] }>()
 const columns = ref<QTableColumn<DatasetRow>[]>([])
 const rows = ref<DatasetRow[]>([])
+
+watch(
+	() => rows.value.length > 0,
+	(ready) => emit('datasetReady', ready),
+	{ immediate: true }
+)
 
 const sampleColumns: QTableColumn<DatasetRow>[] = [
 	{ name: 'employee', label: 'Сотрудник', field: 'employee', align: 'left' },

@@ -8,6 +8,7 @@ type PreviewField = {
 	value: string
 }
 
+const emit = defineEmits<{ requestPreviewed: [] }>()
 const splitter = ref(55)
 const selectedStage = ref<string>()
 const remarks = ref<Record<string, string>>({})
@@ -57,6 +58,7 @@ const selectedForm = computed(() => selectedStage.value ? forms[selectedStage.va
 function selectStage(id?: string) {
 	selectedStage.value = id
 	remarkOpen.value = false
+	if (id === 'request') emit('requestPreviewed')
 }
 </script>
 
