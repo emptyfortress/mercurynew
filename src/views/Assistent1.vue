@@ -79,13 +79,12 @@ q-page(padding)
 		)
 			q-tab(name='prompt-designer' label='Задача')
 			q-tab(name='plan' label='План')
-			q-tab(name='process-diagram' label='Схема процесса')
+			q-tab(name='process-diagram' label='Этапы и участники')
 			q-tab(name='forms' label='Формы')
-			q-tab(name='dataset' label='Датасет')
-			q-tab(name='tests' label='Тесты')
+			q-tab(name='tests' label='Отладка')
 		q-tab-panels.bg-transparent(
 			:model-value='activeTab'
-			keep-alive keep-alive-include='process-diagram,forms,dataset,tests'
+			keep-alive keep-alive-include='process-diagram,forms,tests'
 		)
 			q-tab-panel.q-px-none(name='prompt-designer')
 				PromptDesigner(
@@ -113,12 +112,11 @@ q-page(padding)
 						)
 						q-btn(unelevated no-caps color='primary' label='Далее' @click='openProcessDiagram')
 			q-tab-panel.q-px-none(name='process-diagram')
-				AssistantProcessDiagram(@next="activeTab = 'dataset'")
+				AssistantProcessDiagram(@next="activeTab = 'forms'")
 			q-tab-panel.q-px-none(name='forms')
 				AssistantProcessForms
-			q-tab-panel.q-px-none(name='dataset')
-				AssistantDataset(@next="activeTab = 'forms'")
 			q-tab-panel.q-px-none(name='tests')
+				AssistantDataset.q-mb-lg
 				AssistantTests
 </template>
 

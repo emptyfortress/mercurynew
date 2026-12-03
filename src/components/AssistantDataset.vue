@@ -5,7 +5,6 @@ import type { QTableColumn } from 'quasar'
 
 type DatasetRow = Record<string, string> & { id: string }
 
-const emit = defineEmits<{ next: [] }>()
 const columns = ref<QTableColumn<DatasetRow>[]>([])
 const rows = ref<DatasetRow[]>([])
 
@@ -86,7 +85,6 @@ div
 			q-btn(flat no-caps color='primary' label='Добавить строку' @click='addRow')
 			q-btn(flat no-caps color='primary' label='Добавить колонку' @click='addColumn')
 			q-btn(flat no-caps color='primary' label='Очистить' @click='clearDataset')
-			q-btn(unelevated no-caps color='primary' label='Далее' @click="emit('next')")
 </template>
 
 <style scoped lang="scss">
