@@ -9,7 +9,7 @@ import Item from '@/components/Item.vue'
 import AddButtonNew1 from '@/components/common/AddButtonNew1.vue'
 import { uid, useQuasar } from 'quasar'
 import MdiApplicationBracesOutline from '@/components/icons/MdiApplicationBracesOutline.vue'
-import MdiWizardHat from '@/components/icons/MdiWizardHat.vue'
+import ArchifyLogo from '@/components/icons/ArchifyLogo.vue'
 import Empty from '@/components/Empty.vue'
 import { useKeyModifier } from '@vueuse/core'
 import { spring } from '@/utils/springConstants'
@@ -351,12 +351,13 @@ q-page(padding, @click='action')
 		q-btn(
 			fab
 			round
-			color='primary'
-			title='ИИ-помощник'
-			:to="{ name: 'assistent1' }"
+			color='white'
+			text-color='primary'
+			title='Диаграмма согласования договора'
+			:to="{ name: 'contractApprovalWorkflow' }"
 			@click.stop=''
 		)
-			MdiWizardHat.text-h5(aria-hidden='true')
+			ArchifyLogo.text-h5(aria-hidden='true')
 
 </template>
 
