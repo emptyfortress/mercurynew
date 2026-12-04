@@ -103,6 +103,12 @@ const router = createRouter({
 			meta: { toolbar: false, back: false, count: 0, save: false, breadcrumbs: true },
 		},
 		{
+			path: '/dvmain/process/contract-approval',
+			name: 'contractApprovalWorkflow',
+			component: () => import('@/views/ContractApprovalWorkflow.vue'),
+			meta: { toolbar: false, back: false, count: 0 },
+		},
+		{
 			path: '/dvmain/process/constructor',
 			name: 'processConstructor',
 			component: () => import('@/views/ProcessConstructor.vue'),

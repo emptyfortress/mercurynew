@@ -40,16 +40,26 @@ const breadcrumbs = computed(() => {
 </script>
 
 <template lang="pug">
-q-breadcrumbs.sdvig(separator-color="primary")
-  q-breadcrumbs-el(
-    v-for="(crumb, index) in breadcrumbs"
-    :key="index"
-    :label="crumb.label"
-    :to="crumb.path"
-  )
+.bread.row.items-center
+	slot(name='leading')
+		q-breadcrumbs.sdvig.col(separator-color='primary')
+			q-breadcrumbs-el(
+				v-for='(crumb, index) in breadcrumbs',
+				:key='index',
+				:label='crumb.label',
+				:to='crumb.path'
+			)
+	slot(name='actions')
 </template>
 
 <style scoped lang="scss">
+.bread {
+	background: hsl(216 44% 83% / 1);
+	margin-left: -4rem;
+	font-size: 0.8rem;
+	padding: 4px 15px;
+}
+
 .sdvig {
 	margin-left: 3rem;
 }

@@ -154,6 +154,10 @@ const title = computed(() => {
 		return 'Конструктор правил нумерации'
 	}
 
+	if (route.name === 'contractApprovalWorkflow') {
+		return 'Процессы'
+	}
+
 	if (route.path === '/dvmain/process' || route.path === '/dvmain/process/constructor') {
 		return 'Процессы'
 	}
@@ -370,24 +374,23 @@ q-layout(view='hHh LpR fFf')
 	BotDrawer
 
 	q-page-container
-		.bread.row.items-center(v-if='route.meta.breadcrumbs')
-			Breadcrumbs.col
-			q-btn-dropdown.col-auto.q-ml-sm(
-				v-if='isDecisionsOverview'
-				dropdown-icon='mdi-chevron-down'
-				color='primary'
-				size='0.75rem'
-				flat
-				dense
-				no-caps
-			)
-				template(#label)
-					span База данных:
-					q-icon.q-mx-xs(name='mdi-database-outline' size='1rem')
-					span DV-main
-				q-list.database-menu.text-primary
-					q-item(clickable v-close-popup)
-						q-item-section Сменить базу данных
+		Breadcrumbs(v-if='route.meta.breadcrumbs')
+			template(v-if='isDecisionsOverview' #actions)
+				q-btn-dropdown.col-auto.q-ml-sm(
+					dropdown-icon='mdi-chevron-down'
+					color='primary'
+					size='0.75rem'
+					flat
+					dense
+					no-caps
+				)
+					template(#label)
+						span База данных:
+						q-icon.q-mx-xs(name='mdi-database-outline' size='1rem')
+						span DV-main
+					q-list.database-menu.text-primary
+						q-item(clickable v-close-popup)
+							q-item-section Сменить базу данных
 		#cont
 			router-view(v-slot="{ Component, route }")
 				transition(
@@ -506,13 +509,6 @@ nav a:first-of-type {
 	font-size: 1.7rem;
 	color: $primary;
 }
-.bread {
-	background: hsl(216 44% 83% / 1);
-	margin-left: -4rem;
-	font-size: 0.8rem;
-	padding: 4px 15px;
-}
-
 .database-menu {
 	min-width: 208px;
 	font-size: 0.75rem;

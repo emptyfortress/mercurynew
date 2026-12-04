@@ -1,0 +1,298 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Согласование договора",
+    "locale": "ru",
+    "output": "contract-approval.html",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "legend": {
+      "entries": {
+        "frontend": {
+          "label": "Работа с проектом договора"
+        },
+        "security": {
+          "label": "Согласование"
+        },
+        "backend": {
+          "label": "Действие СЭД"
+        }
+      }
+    }
+  },
+  "lanes": [
+    {
+      "id": "initiator",
+      "label": "Инициатор"
+    },
+    {
+      "id": "lawyer",
+      "label": "Юрист"
+    },
+    {
+      "id": "accountant",
+      "label": "Бухгалтер"
+    },
+    {
+      "id": "finance-director",
+      "label": "Финансовый директор"
+    },
+    {
+      "id": "manager",
+      "label": "Руководитель"
+    }
+  ],
+  "mainPath": [
+    "submit",
+    "legal",
+    "check-amount",
+    "authorize",
+    "sign",
+    "complete"
+  ],
+  "semanticChecks": {
+    "allowedRoots": [],
+    "allowedTerminals": [
+      "complete"
+    ],
+    "requiredEdges": [
+      {
+        "from": "submit",
+        "to": "legal"
+      },
+      {
+        "from": "submit",
+        "to": "accounting"
+      },
+      {
+        "from": "legal",
+        "to": "check-amount"
+      },
+      {
+        "from": "accounting",
+        "to": "check-amount"
+      },
+      {
+        "from": "check-amount",
+        "to": "finance"
+      },
+      {
+        "from": "check-amount",
+        "to": "authorize"
+      },
+      {
+        "from": "finance",
+        "to": "authorize"
+      },
+      {
+        "from": "authorize",
+        "to": "sign"
+      },
+      {
+        "from": "sign",
+        "to": "complete"
+      },
+      {
+        "from": "finance",
+        "to": "revise"
+      },
+      {
+        "from": "authorize",
+        "to": "revise"
+      },
+      {
+        "from": "revise",
+        "to": "submit"
+      },
+      {
+        "from": "check-amount",
+        "to": "revise"
+      }
+    ]
+  },
+  "nodes": [
+    {
+      "id": "submit",
+      "lane": "initiator",
+      "col": 0,
+      "type": "frontend",
+      "icon": "start",
+      "label": "Подать договор",
+      "sublabel": "Проект и сумма",
+      "explanation": "Инициатор прикладывает проект и указывает сумму договора. СЭД одновременно отправляет одну редакцию юристу и бухгалтеру.",
+      "yOffset": 28
+    },
+    {
+      "id": "legal",
+      "lane": "lawyer",
+      "col": 1,
+      "type": "security",
+      "icon": "person",
+      "label": "Проверить условия",
+      "sublabel": "Правовые риски",
+      "explanation": "Юрист проверяет условия договора и правовые риски. При отказе он указывает замечания, которые увидит инициатор."
+    },
+    {
+      "id": "accounting",
+      "lane": "accountant",
+      "col": 1,
+      "type": "security",
+      "icon": "person",
+      "label": "Проверить расчёты",
+      "sublabel": "Реквизиты и оплата",
+      "explanation": "Бухгалтер проверяет реквизиты, порядок оплаты и расчёты. Юрист и бухгалтер работают параллельно. Для перехода к проверке суммы нужны оба согласования."
+    },
+    {
+      "id": "check-amount",
+      "lane": "initiator",
+      "col": 2,
+      "type": "backend",
+      "icon": "decision",
+      "label": "Итог параллельной проверки",
+      "sublabel": "Затем проверка суммы",
+      "explanation": "При первом отказе СЭД возвращает проект на доработку. После двух согласований СЭД сравнивает сумму договора с настроенным лимитом. При превышении лимита договор получает финансовый директор. При сумме до лимита включительно договор сразу получает руководитель.",
+      "yOffset": 28
+    },
+    {
+      "id": "finance",
+      "lane": "finance-director",
+      "col": 3,
+      "type": "security",
+      "icon": "person",
+      "label": "Согласовать расходы",
+      "sublabel": "Бюджет и обязательства",
+      "explanation": "Финансовый директор проверяет, допустимы ли расходы по договору. Согласованный договор передаётся руководителю, отказ возвращает проект инициатору."
+    },
+    {
+      "id": "authorize",
+      "lane": "manager",
+      "col": 4,
+      "type": "security",
+      "icon": "decision",
+      "label": "Согласовать договор",
+      "explanation": "Руководитель принимает окончательное решение. При отказе инициатор получает замечания. При согласовании руководитель может подписать договор."
+    },
+    {
+      "id": "revise",
+      "lane": "initiator",
+      "col": 1,
+      "type": "frontend",
+      "icon": "briefcase",
+      "label": "Доработать проект",
+      "sublabel": "Исправить замечания",
+      "explanation": "Любой отказ завершает текущий раунд. Инициатор исправляет замечания и подаёт новую редакцию. СЭД заново запрашивает оба согласования и пересчитывает маршрут по актуальной сумме.",
+      "yOffset": -28
+    },
+    {
+      "id": "sign",
+      "lane": "manager",
+      "col": 5,
+      "type": "frontend",
+      "icon": "person",
+      "label": "Подписать договор",
+      "sublabel": "Электронная подпись",
+      "explanation": "Руководитель подписывает согласованную редакцию электронной подписью."
+    },
+    {
+      "id": "complete",
+      "lane": "initiator",
+      "col": 5,
+      "type": "backend",
+      "icon": "success",
+      "label": "Договор подписан",
+      "sublabel": "Процесс завершён",
+      "explanation": "СЭД сохраняет подписанную редакцию, завершает процесс и сообщает инициатору о результате.",
+      "yOffset": 28
+    }
+  ],
+  "edges": [
+    {
+      "id": "submit-legal",
+      "from": "submit",
+      "to": "legal",
+      "variant": "emphasis"
+    },
+    {
+      "id": "submit-accounting",
+      "from": "submit",
+      "to": "accounting",
+      "variant": "emphasis"
+    },
+    {
+      "id": "legal-result",
+      "from": "legal",
+      "to": "check-amount"
+    },
+    {
+      "id": "accounting-result",
+      "from": "accounting",
+      "to": "check-amount"
+    },
+    {
+      "id": "above-limit",
+      "from": "check-amount",
+      "to": "finance",
+      "label": "Выше лимита",
+      "variant": "emphasis"
+    },
+    {
+      "id": "within-limit",
+      "from": "check-amount",
+      "to": "authorize",
+      "label": "До лимита включительно",
+      "variant": "emphasis"
+    },
+    {
+      "id": "finance-approved",
+      "from": "finance",
+      "to": "authorize",
+      "label": "Согласовано"
+    },
+    {
+      "id": "manager-approved",
+      "from": "authorize",
+      "to": "sign",
+      "label": "Согласовано",
+      "variant": "emphasis"
+    },
+    {
+      "id": "signed",
+      "from": "sign",
+      "to": "complete",
+      "variant": "emphasis"
+    },
+    {
+      "id": "finance-rejected",
+      "from": "finance",
+      "to": "revise",
+      "label": "Отказ",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "manager-rejected",
+      "from": "authorize",
+      "to": "revise",
+      "label": "Отказ",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "resubmit",
+      "from": "revise",
+      "to": "submit",
+      "label": "Повторная подача",
+      "variant": "dashed",
+      "role": "return"
+    },
+    {
+      "id": "parallel-rejected",
+      "from": "check-amount",
+      "to": "revise",
+      "label": "Есть отказ",
+      "variant": "security",
+      "role": "error"
+    }
+  ]
+}
