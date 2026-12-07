@@ -13172,7 +13172,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         options = options || {};
         if (options.manual !== false) interruptCamera();
         var previous = state.scale;
-        next = Math.max(minimumZoom, Math.min(maximumZoom, Math.round(next * 4) / 4));
+        if (options.snapToStep !== false) next = Math.round(next * 4) / 4;
+        next = Math.max(minimumZoom, Math.min(maximumZoom, next));
         if (next === previous) return;
         var longDiagram = svg.clientHeight > window.innerHeight && Math.min(previous, next) < 1;
         var before = longDiagram ? svg.getBoundingClientRect() : null;
@@ -13437,10 +13438,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       outBtn.addEventListener('click', function () { zoom(state.scale - 0.25); });
       resetBtn.addEventListener('click', reset);
       container.addEventListener('wheel', function (event) {
-        if (!event.ctrlKey || event.deltaY === 0) return;
+        if (!event.ctrlKey) return;
         if (event.target !== container && !svg.contains(event.target)) return;
+        var pixelsPerUnit = 1;
+        if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) pixelsPerUnit = 16;
+        else if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) pixelsPerUnit = window.innerHeight;
+        var pixelDelta = event.deltaY * pixelsPerUnit;
+        if (pixelDelta === 0) return;
         event.preventDefault();
-        zoom(state.scale + (event.deltaY < 0 ? 0.25 : -0.25));
+        var step = Math.max(-0.05, Math.min(0.05, pixelDelta / 2000));
+        zoom(state.scale - step, { snapToStep: false });
       }, { passive: false });
       container.addEventListener('pointerdown', function (event) {
         if (state.scale <= 1 || event.button !== 0 || event.target.closest('.diagram-nav, .focus-chip, .node-finder, .diagram-guide, .overview-map, .route-probe, .semantic-lens') || event.target.closest('[data-node-id]') || event.target.closest('[data-relationship-hit-key]')) return;
