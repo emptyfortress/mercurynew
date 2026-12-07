@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useStorage } from '@vueuse/core'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import AssistantChat from '@/components/AssistantChat.vue'
 import AssistantDataset from '@/components/AssistantDataset.vue'
 import AssistantProcessDiagram from '@/components/AssistantProcessDiagram.vue'
 import AssistantProcessForms from '@/components/AssistantProcessForms.vue'
@@ -9,13 +10,51 @@ import AssistantTests from '@/components/AssistantTests.vue'
 import PromptDesigner from '@/components/PromptDesigner.vue'
 import LucideListOrdered from '@/components/icons/LucideListOrdered.vue'
 import MdiApplicationBracesOutline from '@/components/icons/MdiApplicationBracesOutline.vue'
+import RiChatAi4Line from '@/components/icons/RiChatAi4Line.vue'
+import { GENERATION_STATUS } from '@/constants/appPublicationStatuses'
+import { useApps } from '@/stores/apps'
+import type { AssistantChatMessage } from '@/types/assistantChat'
+
+const INITIAL_CHAT_MESSAGES: AssistantChatMessage[] = [
+	{
+		id: 'business-trips-request',
+		role: 'user',
+		text: 'Собери приложение для подачи и согласования заявок на командировку.',
+	},
+	{
+		id: 'business-trips-reply',
+		role: 'assistant',
+		text: 'Кто согласует заявку и нужно ли учитывать расходы после поездки?',
+	},
+	{
+		id: 'business-trips-details',
+		role: 'user',
+		text: 'Согласовываем с руководителем и бухгалтером, расходы учитываем.',
+	},
+]
 
 const route = useRoute()
+const router = useRouter()
+const myapps = useApps()
 const initialApplicationName = computed(() => {
 	const name = route.query.applicationName
 	return typeof name === 'string' && name.trim() ? name.trim() : 'Новое приложение'
 })
 const activeTab = ref('prompt-designer')
+const chatMenuOpen = ref(false)
+const chatMessages = ref<AssistantChatMessage[]>([])
+const chatDraft = ref('')
+const generationDialogOpen = ref(false)
+const generationDraft = computed(() => {
+	const { applicationId, applicationName } = route.query
+	if (typeof applicationId === 'string') {
+		return myapps.flatApps.find((app) => app.id === applicationId && app.published === 0)
+	}
+	if (typeof applicationName !== 'string') return
+
+	const matches = myapps.flatApps.filter((app) => app.label === applicationName)
+	if (matches.length === 1 && matches[0].published === 0) return matches[0]
+})
 const planOpen = ref(false)
 const editingPlan = ref(false)
 const planProgress = reactive({
@@ -57,6 +96,18 @@ const planSteps = ref<{ id: keyof typeof planProgress; title: string; descriptio
 	},
 ])
 
+function startGeneration() {
+	const app = generationDraft.value
+	if (!app) return
+
+	app.published = GENERATION_STATUS
+	const version = myapps.curVersion(app)
+	if (version?.published === 0) version.published = GENERATION_STATUS
+
+	generationDialogOpen.value = false
+	void router.replace({ name: 'apps.home' })
+}
+
 function finishProcessDiagram() {
 	planProgress.processDiagram = true
 	activeTab.value = 'forms'
@@ -81,6 +132,24 @@ if (!removedLegacyTest.value) {
 	removedLegacyTest.value = true
 }
 const selectedApplicationId = ref(applications.value[0]?.id ?? 'business-trips')
+const chatContextKey = computed(() => {
+	const id = route.query.applicationId
+	return typeof id === 'string' ? id : `${selectedApplicationId.value}:${initialApplicationName.value}`
+})
+
+watch(
+	chatContextKey,
+	() => {
+		chatMessages.value = INITIAL_CHAT_MESSAGES.map((message) => ({ ...message }))
+		chatDraft.value = ''
+		chatMenuOpen.value = false
+	},
+	{ immediate: true }
+)
+
+watch(activeTab, () => {
+	chatMenuOpen.value = false
+})
 </script>
 
 <template lang="pug">
@@ -126,12 +195,14 @@ q-page.column.no-wrap(padding :style-fn='assistantPageStyle')
 					| Справа укажите его название и нажмите «Собрать спеку».
 					| Проверьте спецификацию и список участников, при необходимости внесите правки.
 				PromptDesigner(
-					:key="selectedApplicationId + ':' + initialApplicationName"
+					:key='chatContextKey'
 					:application-id='selectedApplicationId'
 					:initial-application-name='initialApplicationName'
-					@next="activeTab = 'process-diagram'"
+					@request-generation='generationDialogOpen = true'
 					@role-rules-ready='planProgress.roleRules = $event'
 				)
+					template(v-slot:chat='')
+						AssistantChat.full-height(v-model:messages='chatMessages' v-model:draft='chatDraft')
 			q-tab-panel.q-px-none(name='process-diagram')
 				AssistantProcessDiagram(@next='finishProcessDiagram')
 			q-tab-panel.q-px-none(name='forms')
@@ -140,6 +211,47 @@ q-page.column.no-wrap(padding :style-fn='assistantPageStyle')
 				AssistantDataset.q-mb-lg(@dataset-ready='planProgress.dataset = $event')
 				AssistantTests(@run-completed='planProgress.tests = true')
 			q-tab-panel.q-px-none(name='publication')
+	q-page-sticky(
+		v-if="activeTab === 'process-diagram' || activeTab === 'forms'"
+		position='bottom-right'
+		:offset='[24, 24]'
+	)
+		q-btn(
+			fab round color='primary' title='ИИ-чат' aria-haspopup='dialog'
+			:aria-expanded='chatMenuOpen'
+		)
+			q-icon(aria-hidden='true')
+				RiChatAi4Line
+			q-menu(
+				v-model='chatMenuOpen'
+				anchor='top right' self='bottom right' :offset='[0, 12]'
+				role='dialog' aria-labelledby='assistant-chat-menu-title'
+			)
+				.assistant-chat-menu.column.no-wrap
+					h3#assistant-chat-menu-title.text-subtitle1.text-weight-medium.q-ma-none.q-pa-md.col-auto
+						| ИИ-чат
+					AssistantChat.col(compact v-model:messages='chatMessages' v-model:draft='chatDraft')
+	q-dialog(
+		v-model='generationDialogOpen'
+		backdrop-filter='blur(4px) saturate(150%)'
+		aria-labelledby='assistant-generation-title'
+	)
+		q-card(style='width: 440px')
+			q-btn.close(round color='negative' icon='mdi-close' title='Закрыть' v-close-popup)
+			q-card-section
+				h3#assistant-generation-title.text-h6.q-my-none Создать приложение
+			q-card-section.q-pt-none
+				p.q-mb-none
+					| Создание приложения займёт примерно 5–10 минут.
+					| Когда оно будет готово, вы получите уведомление.
+				p.q-mt-sm.q-mb-none.text-negative(v-if='!generationDraft')
+					| Откройте черновик с главной страницы, чтобы запустить создание.
+			q-card-actions(align='right')
+				q-btn(flat no-caps color='primary' label='Отмена' v-close-popup)
+				q-btn(
+					unelevated no-caps color='primary' label='Создать'
+					:disable='!generationDraft' @click='startGeneration'
+				)
 	q-dialog(
 		v-model='planOpen'
 		backdrop-filter='blur(4px) saturate(150%)'
@@ -238,6 +350,11 @@ q-page.column.no-wrap(padding :style-fn='assistantPageStyle')
 
 .assistant-tabs {
 	border-bottom: 1px solid var(--my-border-color);
+}
+
+.assistant-chat-menu {
+	width: min(24rem, calc(100vw - 32px));
+	height: min(25rem, calc(100dvh - 7rem));
 }
 
 .assistant-plan {

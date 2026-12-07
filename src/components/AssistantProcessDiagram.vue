@@ -9,7 +9,6 @@ const emit = defineEmits<{
 	next: []
 	stageChange: [id?: string]
 }>()
-const editing = ref(false)
 const titleId = props.selectStages ? 'assistant-forms-process-title' : 'assistant-process-title'
 const { getSelectedNodes } = useVueFlow()
 
@@ -96,11 +95,6 @@ const defaultEdgeOptions = {
 	zIndex: 1,
 	selectable: false,
 }
-
-function goNext() {
-	editing.value = false
-	emit('next')
-}
 </script>
 
 <template lang="pug">
@@ -118,7 +112,7 @@ section(
 			fit-view-on-init
 			:min-zoom='0.2'
 			:max-zoom='1.5'
-			:nodes-draggable='editing'
+			:nodes-draggable='false'
 			:nodes-connectable='false'
 			:edges-updatable='false'
 			:elements-selectable='selectStages'
@@ -141,11 +135,10 @@ section(
 			Controls(:position='PanelPosition.BottomRight' :show-interactive='false')
 	.row.justify-start.q-gutter-sm.q-mt-sm(v-if='!selectStages')
 		q-btn(
-			flat no-caps color='primary'
-			:label="editing ? 'Готово' : 'Редактировать'"
-			@click='editing = !editing'
+			flat no-caps color='primary' label='Редактировать'
+			:to="{ name: 'processConstructor' }"
 		)
-		q-btn(unelevated no-caps color='primary' label='Далее' @click='goNext')
+		q-btn(unelevated no-caps color='primary' label='Далее' @click="emit('next')")
 </template>
 
 <style scoped lang="scss">

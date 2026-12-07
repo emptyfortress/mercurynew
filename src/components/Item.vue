@@ -2,11 +2,14 @@
 import { ref, computed } from 'vue'
 import { motion } from 'motion-v'
 import AppPreviewNew from '@/components/AppPreviewNew.vue'
-import GroupInsidePreview from '@/components/GroupInsidePreview.vue'
 import IconMenu from '@/components/IconMenu.vue'
-import { uid, useQuasar } from 'quasar'
+import { useQuasar } from 'quasar'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import ShareDialog from '@/components/ShareDialog.vue'
+import {
+	getAppPublicationStatus,
+	getAppPublicationStatusLabel,
+} from '@/constants/appPublicationStatuses'
 import { spring } from '@/utils/springConstants'
 import { useReducedMotion } from '@/composable/useReducedMotion'
 
@@ -16,40 +19,16 @@ const activeItem = defineModel<string>('activeItem')
 
 const { reducedMotion } = useReducedMotion()
 
-const props = defineProps({
-	shift: {
-		type: Boolean,
-		required: true,
-		default: false,
-	},
-})
-
 const Div = motion.div
 // const Div = computed(() => {
 // 	return reducedMotion.value ? 'div' : motion.div
 // })
 
-const emit = defineEmits(['navigate', 'createGroup', 'duplicate', 'drag'])
+const emit = defineEmits(['duplicate', 'drag'])
 
 const action = async (item: App) => {
 	expanded.value = true
 	activeItem.value = item.id
-}
-
-const calcClass = (item: App, index: number) => {
-	if (expanded.value && activeItem.value == item.id && item.group > 1) return 'active group'
-	if (expanded.value && activeItem.value == item.id) return 'active'
-	if (
-		item.group > 1 &&
-		overItem.value &&
-		hoverIndex.value !== dragIndex.value &&
-		hoverIndex.value == index
-	)
-		return 'drop'
-	if (item.group > 1) return 'group'
-	if (overItem.value && hoverIndex.value !== dragIndex.value && hoverIndex.value == index)
-		return 'drop'
-	return ''
 }
 
 const initial = {
@@ -62,89 +41,7 @@ const animate = {
 	y: 0,
 }
 
-const overGroup = ref(false)
-
-const draggedItem = ref()
-const dragIndex = ref<number>(100)
-const overItem = ref(false)
-
-const hoverItem = ref()
-const hoverIndex = ref<number>(100)
-
-const onDragStart = (item: App, n: number) => {
-	draggedItem.value = item
-	dragIndex.value = n
-	emit('drag', item)
-}
-
-const onDragEnter = (app: App, index: number) => {
-	if (props.shift) {
-		hoverItem.value = app
-		hoverIndex.value = index
-		overItem.value = true
-	}
-	if (
-		activeItem.value == app.id &&
-		draggedItem.value?.group == 1 &&
-		draggedItem.value?.id !== app.id
-	) {
-		overGroup.value = true
-	}
-}
-const onDragLeave = () => {
-	overGroup.value = false
-	hoverIndex.value = 100
-}
-
 const $q = useQuasar()
-const onDrop1 = (el: App, n: number) => {
-	console.log(n)
-	if (hoverIndex.value == dragIndex.value) return
-	if (props.shift == true) {
-		let tmp = {} as App
-		if (hoverItem.value.group == 1) {
-			tmp.id = uid()
-			tmp.label = 'Группа'
-			tmp.descr = ''
-			tmp.expand = false
-			tmp.version = ''
-			tmp.author = ''
-			tmp.group = 1
-			tmp.list = []
-
-			tmp.group = 2
-			tmp.list.push(draggedItem.value)
-			tmp.list.push(hoverItem.value)
-
-			tapes.value?.splice(hoverIndex.value, 1, tmp)
-			tapes.value?.splice(dragIndex.value, 1)
-		}
-
-		if (el.group > 1) {
-			el.list.push(draggedItem.value)
-			tapes.value?.splice(dragIndex.value, 1)
-		}
-
-		dragIndex.value = 100
-		hoverIndex.value = 100
-		overItem.value = false
-		setTimeout(() => {
-			$q.notify({
-				icon: 'mdi-check-bold',
-				color: 'positive',
-				message: 'Создана группа приложений',
-			})
-		}, 1200)
-	}
-
-	if (el.id == draggedItem.value?.id || draggedItem.value?.group > 1) return
-
-	if (el.id !== activeItem.value) return
-	emit('createGroup', el, draggedItem.value)
-	overGroup.value = false
-	draggedItem.value = null
-}
-
 const mode = ref('version')
 const remove = (el: App) => {
 	const ind = tapes.value?.findIndex((item) => item.id == el.id)
@@ -198,25 +95,11 @@ const setIcon = (icon: any) => {
 	}
 }
 
-function stopClick(item: App, event: MouseEvent) {
-	if (item.id === activeItem.value) {
-		event.stopPropagation()
-	}
-}
-
 const ghostItem = ref()
 
-const isOver = (item: App) => {
-	return overGroup.value && activeItem.value == item.id && item.group == 1
-}
 const duble = (e: App) => {
 	emit('duplicate', e)
 }
-
-const visibleItems = (items: any) => {
-	return items.length <= 4 ? items : items.slice(0, 3)
-}
-const hasOverflow = (items: any) => items.length > 4
 
 const dialog = ref(false)
 const showDialog = () => {
@@ -231,22 +114,17 @@ const shareDialog = ref(false)
 </script>
 
 <template lang="pug">
-Div.it(v-for="(item, index) in tapes", :key="item.id",
+Div.it(v-for="item in tapes", :key="item.id",
 	:draggable='calcDraggable(item.id)'
 	@click.stop='action(item)',
 	:layout-id="item.id"
 	:initial="initial"
 	:animate="animate"
 	:transition="spring"
-	:data-group="item.group > 1 ? 'true' : 'false'"
-	:class='calcClass(item, index)'
-	@dragstart='onDragStart(item, index)'
-	@dragenter.prevent
-	@dragover.prevent='onDragEnter(item, index)'
-	@dragleave='onDragLeave'
-	@drop='onDrop1(item, draggedItem)'
+	:class='{ active: expanded && item.id === activeItem }'
+	@dragstart="emit('drag', item)"
 )
-	.ttt(v-if='!isOver(item)')
+	.ttt
 		.myhead(v-if='expanded && item.id == activeItem')
 			.head
 				span(@click.stop) {{ item.label }}
@@ -269,39 +147,20 @@ Div.it(v-for="(item, index) in tapes", :key="item.id",
 			span {{ item.label }}
 
 		AppPreviewNew(
-			v-if='activeItem == item.id && item.group == 1'
+			v-if='activeItem == item.id'
 			:item='item',
 			@remove='remove'
 			@duplicate='duble'
 		)
 
-		q-btn.addAbs(v-if='activeItem == item.id && item.group > 1' flat round icon="mdi-plus-circle" color="primary" @click.stop) 
-
-		GroupInsidePreview(
-			v-if='activeItem == item.id && item.group > 1'
-			v-model:list="item.list"
-			@removeGroup='remove(item)'
-		)
-
-		.img(v-if='item.group == 1' @click='stopClick(item, $event)')
+		.img(v-if='expanded && item.id === activeItem' @click.stop)
 			component(:is='item.pic')
 			IconMenu(@select='setIcon' :icon='item.pic.name')
 
-		.groupGrid(v-if='!activeItem && item.group > 1 && activeItem !== item.id')
-			.ima( v-for="el in visibleItems(item.list)" :key="el.id")
-				component(:is='el.pic')
-			.grid-item(v-if='hasOverflow(item.list)')
-				q-icon(name="mdi-dots-horizontal" color="primary")
-
-		.groupList(v-if='activeItem && item.group > 1 && activeItem !== item.id')
-			component.im( v-for="el in item.list" :key="el.id" :is='el.pic')
-
-
-		// q-btn.cog(v-if='activeItem == item.id && item.group == 1' flat round dense icon="mdi-cloud-cog-outline" @click.stop='$router.push("/setup")') 
-
-
-	.createGroup(v-if='isOver(item)')
-		div Создать группу приложений
+		span.img.text-secondary.q-mb-sm(v-else)
+			q-icon(:name="getAppPublicationStatus(item.published)?.icon ?? 'none'")
+			span.app-tile-status__label {{ getAppPublicationStatusLabel(item.published) }}
+			q-tooltip {{ getAppPublicationStatusLabel(item.published) }}
 
 .ghostItem(ref='ghostItem'
 	v-if='expanded',
@@ -314,40 +173,13 @@ ConfirmDialog(v-model="dialog" :mode='mode')
 </template>
 
 <style scoped lang="scss">
-.groupGrid {
-	margin-top: 0.5rem;
-	display: grid;
-	grid-template-columns: repeat(2, 55px);
-	grid-template-rows: repeat(2, 55px);
-	gap: 0.5rem;
-	.ima {
-		height: 55px;
-		background: #fff;
-		font-size: 2rem;
-		border: 1px solid $secondary;
-		border-radius: 0.25rem;
-		color: var(--icon);
-		display: flex;
-		justify-content: center;
-		align-items: center;
-	}
-}
-.grid-item {
-	height: 55px;
-	display: flex;
-	justify-content: center;
-	align-items: center;
-	font-size: 2rem;
-	color: var(--icon);
-}
-.groupList {
-	display: flex;
-	color: var(--icon);
-	margin-top: 1.5rem;
-	gap: 0.5rem;
-	.im {
-		font-size: 1.2rem;
-	}
+.app-tile-status__label {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 
 .parent.end .it.active {
@@ -368,22 +200,6 @@ ConfirmDialog(v-model="dialog" :mode='mode')
 	margin-left: 5rem;
 }
 
-.createGroup {
-	position: absolute;
-	top: 0;
-	left: 0;
-	right: 0;
-	bottom: 0;
-	background: var(--ghost);
-	width: 100%;
-	height: 100%;
-	border-radius: 0.25rem;
-	display: flex;
-	justify-content: center;
-	align-items: center;
-	font-size: 1.3rem;
-	color: $primary;
-}
 .ghostItem {
 	height: 100%;
 	border-radius: 0.5rem;
@@ -408,18 +224,6 @@ ConfirmDialog(v-model="dialog" :mode='mode')
 	width: 100%;
 	height: 100%;
 	background: #ccc;
-}
-.addAbs {
-	position: absolute;
-	top: 0.5rem;
-	right: 0.5rem;
-}
-
-.drop {
-	outline: 3px dashed $primary;
-}
-.dropGroup {
-	outline: 3px dashed $primary;
 }
 .cog {
 	position: absolute;

@@ -11,7 +11,6 @@ import { uid, useQuasar } from 'quasar'
 import MdiApplicationBracesOutline from '@/components/icons/MdiApplicationBracesOutline.vue'
 import ArchifyLogo from '@/components/icons/ArchifyLogo.vue'
 import Empty from '@/components/Empty.vue'
-import { useKeyModifier } from '@vueuse/core'
 import { spring } from '@/utils/springConstants'
 import LoaderSkeleton from '@/components/LoaderSkeleton.vue'
 
@@ -20,7 +19,6 @@ const myapps = useApps()
 const router = useRouter()
 const route = useRoute()
 const activeItem = ref('')
-const shift = useKeyModifier('Shift', { initial: false })
 
 // NEW: loading flag
 const loading = ref(false)
@@ -35,26 +33,12 @@ const updateRouteParams = () => {
 }
 watch(activeItem, updateRouteParams)
 
-watch(shift, (val) => {
-	if (val) {
-		updateConfig(config1)
-	} else {
-		updateConfig(config)
-	}
-})
 // Функция для загрузки состояния из параметров маршрута
 const loadStateFromRoute = () => {
-	if (route.params.id !== '') {
-		activeItem.value = route.params.id.toString()
-		expanded.value = true
-		let app = myapps.apps.find((el) => el.id == activeItem.value)
-		if (app) {
-			myapps.setCurrentApp(app)
-		}
-	} else {
-		activeItem.value = ''
-		expanded.value = false
-	}
+	const app = myapps.apps.find((item) => item.id === route.params.id)
+	activeItem.value = app?.id ?? ''
+	expanded.value = Boolean(app)
+	if (app) myapps.setCurrentApp(app)
 }
 // Загружаем состояние при монтировании компонента
 onMounted(() => {
@@ -83,24 +67,10 @@ const config = {
 	draggable: (child: HTMLElement) => {
 		return child.classList.contains('it')
 	},
-	accept: (draggedElement: HTMLElement) => {
-		return !draggedElement.classList.contains('group')
-	},
-}
-const config1 = {
-	plugins: [animations()],
-	dragPlaceholderClass: 'ghost',
-	sortable: false,
-	draggable: (child: HTMLElement) => {
-		return child.classList.contains('it')
-	},
-	accept: (draggedElement: HTMLElement) => {
-		return !draggedElement.classList.contains('group')
-	},
 }
 
 const expanded = ref(false)
-const [parent, tapes, updateConfig] = useDragAndDrop(myapps.apps, config)
+const [parent, tapes] = useDragAndDrop(myapps.apps, config)
 
 watch(tapes, (val) => {
 	if (val) {
@@ -113,9 +83,6 @@ const back = () => {
 	expanded.value = false
 }
 
-const navigate = (id: number) => {
-	router.push(`/folder/${id}`)
-}
 onUpdated(() => {
 	myapps.setPath('/' + route.params.id.toString())
 })
@@ -123,7 +90,7 @@ onUpdated(() => {
 const $q = useQuasar()
 const create = (e: any) => {
 	let tmp = {
-		id: uid(),
+		id: e.id ?? uid(),
 		label: e.label,
 		descr: e.description,
 		expand: false,
@@ -132,7 +99,7 @@ const create = (e: any) => {
 		author: 'Орлов П.С.',
 		created: 1755513353568,
 		published: 0,
-		group: e.group,
+		group: 1,
 		list: [],
 		pic: e.pic,
 		master: true,
@@ -152,23 +119,13 @@ const create = (e: any) => {
 	}
 	tapes.value?.unshift(tmp)
 
-	if (e.group == 1) {
-		setTimeout(() => {
-			$q.notify({
-				icon: 'mdi-check-bold',
-				color: 'positive',
-				message: 'Добавлено приложение',
-			})
-		}, 1200)
-	} else {
-		setTimeout(() => {
-			$q.notify({
-				icon: 'mdi-check-bold',
-				color: 'positive',
-				message: 'Добавлена группа',
-			})
-		}, 1200)
-	}
+	setTimeout(() => {
+		$q.notify({
+			icon: 'mdi-check-bold',
+			color: 'positive',
+			message: 'Добавлено приложение',
+		})
+	}, 1200)
 }
 
 const duble = (e: any) => {
@@ -182,7 +139,7 @@ const duble = (e: any) => {
 		author: 'Орлов П.С.',
 		created: 1755513353568,
 		published: 0,
-		group: e.group,
+		group: 1,
 		list: [],
 		pic: e.pic,
 		master: false,
@@ -247,48 +204,6 @@ const row1 = computed(() => {
 	return tapes.value.length + 1
 })
 
-const createGroup = (one: any, two: any) => {
-	const tmp = {
-		id: uid(),
-		label: one.label,
-		descr: one.descr,
-		version: one.version,
-		expand: false,
-		author: one.author,
-		created: one.created,
-		published: 0,
-		group: 1,
-		pic: one.pic,
-		list: [],
-		versions: one.versions,
-	}
-	const tmp1 = {
-		id: uid(),
-		label: two.label,
-		descr: two.descr,
-		version: two.version,
-		expand: false,
-		author: two.author,
-		created: two.created,
-		published: 0,
-		group: 1,
-		pic: two.pic,
-		list: [],
-		versions: two.versions,
-	}
-
-	const ind = tapes.value.findIndex((el) => el.id == two.id)
-
-	if (ind) {
-		tapes.value.splice(ind, 1)
-	}
-
-	one.group = 2
-	one.label = 'Группа'
-	tmp.id = uid()
-	one.list = [tmp, tmp1]
-}
-
 const calcPlusClass = computed(() => {
 	if (duple.value) return 'duplicate'
 	if (expanded.value) return 'cl-0'
@@ -302,10 +217,6 @@ const action = () => {
 		activeItem.value = ''
 	}
 }
-const calcStyle = computed(() => {
-	return myapps.groupDrag ? 'outline: 3px dotted #143c5f;' : ''
-})
-
 const dragged = ref<App | null>(null)
 const startDrag = (e: any) => {
 	dragged.value = e
@@ -319,7 +230,6 @@ q-page(padding, @click='action')
 	.parent(ref='parent'
 		:class="{'end': expanded}"
 		@click.stop='back'
-		:style='calcStyle'
 	)
 		Div.plus(
 			layout
@@ -340,11 +250,8 @@ q-page(padding, @click='action')
 			v-model:expanded="expanded"
 			v-model:tapes='tapes'
 			v-model:activeItem="activeItem"
-			@navigate="navigate"
-			@createGroup='createGroup'
 			@drag='startDrag'
 			@duplicate="duble"
-			:shift="shift"
 		)
 
 	q-page-sticky(position='bottom-right' :offset='[24, 24]')

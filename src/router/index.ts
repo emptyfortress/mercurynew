@@ -6,6 +6,7 @@ import HomeReduced1 from '@/views/HomeReduced1.vue'
 import AppLayout from '@/views/AppLayout.vue'
 import AppDetails from '@/components/AppDetails.vue'
 import devRoutes from '@/dev/routes'
+import { useApps } from '@/stores/apps'
 
 declare module 'vue-router' {
 	interface RouteMeta {
@@ -499,6 +500,13 @@ const router = createRouter({
 			path: '/folder/:id/:item?',
 			name: 'folder',
 			component: Group1,
+			beforeEnter: (to) => {
+				const { apps } = useApps()
+				if (apps.some((app) => app.id === to.params.id && app.group > 1)) return
+
+				const app = apps.find((app) => app.id === to.params.item)
+				return { name: 'apps.home', params: { id: app?.id ?? '' }, replace: true }
+			},
 			props: (route) => ({
 				id: route.params.id,
 				item: route.params.item,

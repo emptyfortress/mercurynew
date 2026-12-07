@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, markRaw } from 'vue'
 import { useRouter } from 'vue-router'
+import { uid } from 'quasar'
 import MdiApplicationBracesOutline from '@/components/icons/list/MdiApplicationBracesOutline.vue'
 import IconList from '@/components/IconList.vue'
 // import { useApps } from '@/stores/apps'
@@ -31,8 +32,10 @@ const resetForm = () => {
 const submitForm = () => {
 	const applicationName = model.value?.trim()
 	if (!applicationName) return
+	const applicationId = props.openAssistant ? uid() : undefined
 
 	emit('create', {
+		id: applicationId,
 		label: applicationName,
 		description: model1.value,
 		pic: icon.value,
@@ -40,8 +43,8 @@ const submitForm = () => {
 	})
 	resetForm()
 	modelValue.value = false
-	if (props.openAssistant) {
-		void router.push({ name: 'assistent1', query: { applicationName } })
+	if (applicationId) {
+		void router.push({ name: 'assistent1', query: { applicationId, applicationName } })
 	}
 }
 

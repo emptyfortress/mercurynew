@@ -5,7 +5,7 @@ import { animations } from '@formkit/drag-and-drop'
 import { useRouter, useRoute } from 'vue-router'
 import { useDragAndDrop } from '@formkit/drag-and-drop/vue'
 import { useApps } from '@/stores/apps'
-import Item from '@/components/Item.vue'
+import Item from '@/components/ItemReduced.vue'
 import AddButtonNew1 from '@/components/common/AddButtonNew1.vue'
 import { uid, useQuasar } from 'quasar'
 import MdiApplicationBracesOutline from '@/components/icons/MdiApplicationBracesOutline.vue'
@@ -118,7 +118,7 @@ onUpdated(() => {
 const $q = useQuasar()
 const create = (e: any) => {
 	let tmp = {
-		id: uid(),
+		id: e.id ?? uid(),
 		label: e.label,
 		descr: e.description,
 		expand: false,

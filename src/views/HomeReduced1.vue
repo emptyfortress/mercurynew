@@ -42,7 +42,7 @@ const go = (id: string) => {
 const $q = useQuasar()
 const create = (e: any) => {
 	let tmp = {
-		id: uid(),
+		id: e.id ?? uid(),
 		label: e.label,
 		descr: e.description,
 		expand: false,

@@ -5,10 +5,11 @@ import { useRouter, useRoute } from 'vue-router'
 import { useQuasar, date } from 'quasar'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import AddDialog from '@/components/AddDialog.vue'
-import VersionList0 from '@/components/VersionList0.vue'
+// import VersionList0 from '@/components/VersionList0.vue'
 import { useVersion } from '@/stores/version'
 import MappingDialog from '@/components/MappingDialog.vue'
 import { useBotStore } from '@/stores/bot'
+import { GENERATION_STATUS, getAppPublicationStatusLabel } from '@/constants/appPublicationStatuses'
 
 const myapps = useApps()
 const router = useRouter()
@@ -17,6 +18,21 @@ const route = useRoute()
 const props = defineProps<{
 	item: App
 }>()
+
+const CONTINUE_EDITING_ACTION = 'Продолжить редактирование'
+const PUBLISHED_ACTIONS = ['История', 'Просмотр', 'Дублировать']
+const ACTIONS_BY_STATUS: Record<number, readonly string[]> = {
+	0: [CONTINUE_EDITING_ACTION],
+	1: ['История', 'Просмотр'],
+	2: PUBLISHED_ACTIONS,
+	3: PUBLISHED_ACTIONS,
+}
+
+const actions = computed(() => ACTIONS_BY_STATUS[props.item.published] ?? [])
+const continueEditingTo = computed(() => ({
+	name: 'assistent1',
+	query: { applicationId: props.item.id, applicationName: props.item.label },
+}))
 
 const emit = defineEmits(['close', 'remove', 'duplicate'])
 
@@ -195,10 +211,27 @@ const showDate = (val: number | null) => {
 			.val {{ props.item.author}}
 			label Создано:
 			.val {{ showDate(props.item.created)}}
+			label Текущий статус:
+			.val.text-weight-bold {{ getAppPublicationStatusLabel(props.item.published) ?? '—' }}
+			q-banner.app-generation.q-mt-md.bg-amber-1.text-brown-9(
+				v-if='props.item.published === GENERATION_STATUS'
+				dense rounded
+			)
+				| Идёт генерация приложения. Это может занять 5–10 минут.
+			.app-actions.row.q-mt-md(v-else-if='actions.length')
+				q-btn(
+					v-for='action in actions'
+					:key='action'
+					:label='action'
+					:to='action === CONTINUE_EDITING_ACTION ? continueEditingTo : undefined'
+					color='primary'
+					outline
+					no-caps
+				)
 		// q-btn.q-mt-sm(v-if='props.item.master' unelevated color="primary" label='Мастер' icon='mdi-magic-staff' @click="navigate" size='sm') 
 
-	br
-	VersionList0(:versions="props.item.versions" :item='props.item')
+	//- br
+	//- VersionList0(:versions="props.item.versions" :item='props.item')
 
 			
 	MappingDialog(v-model="dialog2" bd='DV-prod' @publish="publish")
@@ -264,6 +297,13 @@ const showDate = (val: number | null) => {
 		align-items: center;
 		gap: 1rem;
 	}
+}
+.app-actions,
+.app-generation {
+	grid-column: 1 / -1;
+}
+.app-actions {
+	gap: 0.5rem;
 }
 .full {
 	width: 100%;

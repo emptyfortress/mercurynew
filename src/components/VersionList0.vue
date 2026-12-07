@@ -8,6 +8,7 @@ import { useRouter } from 'vue-router'
 import { useApps } from '@/stores/apps'
 import MappingDialog from '@/components/MappingDialog.vue'
 import SvgSpinnersBarsRotateFade from '@/components/icons/SvgSpinnersBarsRotateFade.vue'
+import { GENERATION_STATUS, getAppPublicationStatusLabel } from '@/constants/appPublicationStatuses'
 
 const router = useRouter()
 
@@ -17,6 +18,8 @@ const props = defineProps<{
 }>()
 
 const myapps = useApps()
+
+const canPreviewVersion = (status: number) => status > 0 && status !== GENERATION_STATUS
 
 const cols: QTableProps['columns'] = [
 	{
@@ -238,17 +241,15 @@ q-table(
 
 			q-td {{ date.formatDate(scope.row.modified, 'DD.MM.YY HH:mm') }}
 			q-td.text-center
-				.caption(v-if='scope.row.published == 0') Черновик
-				.red(v-if='scope.row.published == 1' ) Ожидает публикации
-				.red(v-if='scope.row.published == 2' ) Опубликовано
-				.red(v-if='scope.row.published == 3' ) Архив
+				div(:class="canPreviewVersion(scope.row.published) ? 'red' : 'caption'")
+					| {{ getAppPublicationStatusLabel(scope.row.published) }}
 
 			q-td.fixwidth
 				template(v-if='scope.rowIndex == 0')
 					q-btn(v-if='scope.row.published == 0' unelevated icon='mdi-pencil' color="primary" label="Редактировать" size='sm' @click='edit(scope.row.id)')
-					q-btn(v-if='scope.row.published > 0' unelevated icon='mdi-eye' color="primary" label="Просмотр" size='sm' @click='edit(scope.row.id)')
+					q-btn(v-if='canPreviewVersion(scope.row.published)' unelevated icon='mdi-eye' color="primary" label="Просмотр" size='sm' @click='edit(scope.row.id)')
 
-				q-btn.men(v-else flat round color="primary" size='sm')
+				q-btn.men(v-else-if='scope.row.published !== GENERATION_STATUS' flat round color="primary" size='sm')
 					q-icon(name="mdi-dots-vertical"  size="24px")
 					q-menu
 						q-list
@@ -308,7 +309,7 @@ q-table(
 			q-td.fixwidth
 				div(v-if='props.item.versions.length > 1 && scope.row.published == 0' )
 					q-btn(outline color="primary" label="Удалить версию" @click="remove(scope.row.id)" size='sm') 
-				div(v-if='scope.row.published > 0' )
+				div(v-if='canPreviewVersion(scope.row.published)')
 					div
 						q-btn(outline color="primary" label="Просмотреть" @click="edit(scope.row.id)" size='sm') 
 					.q-mt-xs

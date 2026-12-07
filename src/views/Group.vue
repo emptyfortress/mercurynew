@@ -197,7 +197,7 @@ const remove = () => {
 
 const create = (e: any) => {
 	let tmp = {
-		id: uid(),
+		id: e.id ?? uid(),
 		label: e.label,
 		descr: e.description,
 		expand: false,
