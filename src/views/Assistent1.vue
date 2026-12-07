@@ -15,6 +15,16 @@ import { GENERATION_STATUS } from '@/constants/appPublicationStatuses'
 import { useApps } from '@/stores/apps'
 import type { AssistantChatMessage } from '@/types/assistantChat'
 
+const DEFAULT_ASSISTANT_TAB = 'prompt-designer'
+const ASSISTANT_TABS = [
+	DEFAULT_ASSISTANT_TAB,
+	'process-diagram',
+	'forms',
+	'tests',
+	'publication',
+] as const
+type AssistantTab = (typeof ASSISTANT_TABS)[number]
+
 const INITIAL_CHAT_MESSAGES: AssistantChatMessage[] = [
 	{
 		id: 'business-trips-request',
@@ -40,7 +50,15 @@ const initialApplicationName = computed(() => {
 	const name = route.query.applicationName
 	return typeof name === 'string' && name.trim() ? name.trim() : 'Новое приложение'
 })
-const activeTab = ref('prompt-designer')
+const activeTab = computed<AssistantTab>({
+	get: () => ASSISTANT_TABS.find((tab) => tab === route.query.tab) ?? DEFAULT_ASSISTANT_TAB,
+	set: (tab) => {
+		void router.replace({
+			query: { ...route.query, tab: tab === DEFAULT_ASSISTANT_TAB ? undefined : tab },
+			hash: route.hash,
+		})
+	},
+})
 const chatMenuOpen = ref(false)
 const chatMessages = ref<AssistantChatMessage[]>([])
 const chatDraft = ref('')
