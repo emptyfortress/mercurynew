@@ -20,16 +20,18 @@ const props = defineProps<{
 }>()
 
 const CONTINUE_EDITING_ACTION = 'Продолжить редактирование'
-const PUBLISHED_ACTIONS = ['История', 'Просмотр', 'Дублировать']
+const VIEW_ACTION = 'Просмотр'
+const ASSISTANT_ACTIONS = [CONTINUE_EDITING_ACTION, VIEW_ACTION]
+const PUBLISHED_ACTIONS = ['История', VIEW_ACTION, 'Дублировать']
 const ACTIONS_BY_STATUS: Record<number, readonly string[]> = {
 	0: [CONTINUE_EDITING_ACTION],
-	1: ['История', 'Просмотр'],
+	1: ['История', VIEW_ACTION],
 	2: PUBLISHED_ACTIONS,
 	3: PUBLISHED_ACTIONS,
 }
 
 const actions = computed(() => ACTIONS_BY_STATUS[props.item.published] ?? [])
-const continueEditingTo = computed(() => ({
+const assistantTo = computed(() => ({
 	name: 'assistent1',
 	query: { applicationId: props.item.id, applicationName: props.item.label },
 }))
@@ -223,7 +225,7 @@ const showDate = (val: number | null) => {
 					v-for='action in actions'
 					:key='action'
 					:label='action'
-					:to='action === CONTINUE_EDITING_ACTION ? continueEditingTo : undefined'
+					:to='ASSISTANT_ACTIONS.includes(action) ? assistantTo : undefined'
 					color='primary'
 					outline
 					no-caps
