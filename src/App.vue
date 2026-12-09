@@ -267,13 +267,14 @@ const goDecisions = () => {
 	router.push('/dvmain')
 }
 
-type Section = 'apps' | 'decisions'
+type Section = 'apps' | 'decisions' | 'codex'
 
 const isDecisionsOverview = computed(() => route.name === 'decisions')
 
 const section = computed<Section>(() => {
 	const name = route.name
 
+	if (name === 'codex') return 'codex'
 	if (typeof name === 'string') {
 		if (name.startsWith('decisions')) return 'decisions'
 	}
@@ -283,6 +284,9 @@ const section = computed<Section>(() => {
 })
 
 const showTab = computed(() => {
+	if (route.name === 'codex') {
+		return true
+	}
 	if (route.name?.toString().startsWith('apps')) {
 		return true
 	}
@@ -314,6 +318,12 @@ q-layout(view='hHh LpR fFf')
 					q-tab(name='decisions' @click='goDecisions')
 						EosIconsProducts.q-tab__icon(aria-hidden='true')
 						span.q-tab__label Конструкторы и справочники
+					q-tab(
+						name='codex'
+						icon='mdi-message-text-outline'
+						label='Codex'
+						@click="router.push({ name: 'codex' })"
+					)
 				span(v-else) {{ title }}
 			q-btn.settings-search-trigger(
 				v-if='isDecisionsOverview'

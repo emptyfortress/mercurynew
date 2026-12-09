@@ -4,7 +4,7 @@ import { Handle, MarkerType, Position, useVueFlow, VueFlow } from '@vue-flow/cor
 import type { Edge, Node } from '@vue-flow/core'
 import { Background, Controls, PanelPosition } from '@vue-flow/additional-components'
 
-const props = defineProps<{ selectStages?: boolean }>()
+const props = defineProps<{ selectStages?: boolean; preview?: boolean }>()
 const emit = defineEmits<{
 	next: []
 	stageChange: [id?: string]
@@ -133,7 +133,7 @@ section(
 				Handle(type='source' :position='sourcePosition ?? Position.Bottom')
 			Background(:gap='20' :size='1' pattern-color='var(--my-border-color)')
 			Controls(:position='PanelPosition.BottomRight' :show-interactive='false')
-	.row.justify-start.q-gutter-sm.q-mt-sm(v-if='!selectStages')
+	.row.justify-start.q-gutter-sm.q-mt-sm(v-if='!selectStages && !preview')
 		q-btn(
 			flat no-caps color='primary' label='Редактировать'
 			:to="{ name: 'processConstructor' }"

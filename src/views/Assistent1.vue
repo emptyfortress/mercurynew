@@ -12,6 +12,7 @@ import LucideListOrdered from '@/components/icons/LucideListOrdered.vue'
 import MdiApplicationBracesOutline from '@/components/icons/MdiApplicationBracesOutline.vue'
 import RiChatAi4Line from '@/components/icons/RiChatAi4Line.vue'
 import { GENERATION_STATUS } from '@/constants/appPublicationStatuses'
+import { BUSINESS_TRIP_CHAT } from '@/constants/assistantChat'
 import { useApps } from '@/stores/apps'
 import type { AssistantChatMessage } from '@/types/assistantChat'
 
@@ -24,24 +25,6 @@ const ASSISTANT_TABS = [
 	'publication',
 ] as const
 type AssistantTab = (typeof ASSISTANT_TABS)[number]
-
-const INITIAL_CHAT_MESSAGES: AssistantChatMessage[] = [
-	{
-		id: 'business-trips-request',
-		role: 'user',
-		text: 'Собери приложение для подачи и согласования заявок на командировку.',
-	},
-	{
-		id: 'business-trips-reply',
-		role: 'assistant',
-		text: 'Кто согласует заявку и нужно ли учитывать расходы после поездки?',
-	},
-	{
-		id: 'business-trips-details',
-		role: 'user',
-		text: 'Согласовываем с руководителем и бухгалтером, расходы учитываем.',
-	},
-]
 
 const route = useRoute()
 const router = useRouter()
@@ -158,7 +141,7 @@ const chatContextKey = computed(() => {
 watch(
 	chatContextKey,
 	() => {
-		chatMessages.value = INITIAL_CHAT_MESSAGES.map((message) => ({ ...message }))
+		chatMessages.value = BUSINESS_TRIP_CHAT.map((message) => ({ ...message }))
 		chatDraft.value = ''
 		chatMenuOpen.value = false
 	},

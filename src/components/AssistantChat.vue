@@ -6,7 +6,7 @@ import type { AssistantChatMessage } from '@/types/assistantChat'
 
 const RECENT_MESSAGE_LIMIT = 5
 
-const props = defineProps<{ compact?: boolean }>()
+const props = defineProps<{ compact?: boolean; autofocus?: boolean; placeholder?: string }>()
 const messages = defineModel<AssistantChatMessage[]>('messages', { required: true })
 const draft = defineModel<string>('draft', { required: true })
 const visibleMessages = computed(() =>
@@ -52,12 +52,19 @@ function sendMessageOnEnter(event: KeyboardEvent) {
 function removeMessage(id: string) {
 	messages.value = messages.value.filter((message) => message.id !== id || message.role !== 'user')
 }
+
+function updateMessage(id: string, text: string) {
+	messages.value = messages.value.map((message) =>
+		message.id === id ? { ...message, text } : message
+	)
+}
 </script>
 
 <template lang="pug">
 .assistant-chat.column.no-wrap
 	q-scroll-area.col(ref='chatScrollArea' :content-style="{ width: '100%' }")
 		.q-px-md.q-pt-xs(role='log')
+			slot(v-if='!visibleMessages.length' name='empty')
 			q-chat-message.assistant-chat__message(
 				v-for='message in visibleMessages'
 				:key='message.id'
@@ -77,9 +84,10 @@ function removeMessage(id: string) {
 								title='Редактировать сообщение'
 							)
 								q-popup-edit(
-									v-model='message.text'
+									:model-value='message.text'
 									buttons label-set='Сохранить' label-cancel='Отмена'
 									:validate='isMessageValid'
+									@update:model-value='updateMessage(message.id, $event)'
 									v-slot='scope'
 								)
 									q-input(
@@ -100,7 +108,8 @@ function removeMessage(id: string) {
 			type='textarea' rows='2' outlined dense bg-color='white' hide-bottom-space
 			input-style='resize: none'
 			title='Сообщение'
-			:placeholder="compact ? 'Напишите сообщение' : 'Опишите приложение'"
+			:autofocus='autofocus'
+			:placeholder="placeholder ?? (compact ? 'Напишите сообщение' : 'Опишите приложение')"
 			@keydown.enter.exact='sendMessageOnEnter'
 		)
 			template(v-if='!compact' v-slot:prepend='')

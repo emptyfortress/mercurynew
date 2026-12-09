@@ -47,6 +47,12 @@ const router = createRouter({
 			},
 		},
 		{
+			path: '/codex',
+			name: 'codex',
+			component: () => import('@/views/Codex/Workspace.vue'),
+			meta: { toolbar: false, back: false, count: 0, hideScroll: true },
+		},
+		{
 			path: '/dvmain',
 			component: () => import('@/components/decision/Databases.vue'),
 			name: 'decisions',
