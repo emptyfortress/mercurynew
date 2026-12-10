@@ -5,13 +5,12 @@ import {
 	ROLES,
 	TITLES,
 	TripForm,
-	createPlan,
 	createTrial,
 	getStages,
-	type Role,
 	type Stage,
 } from '@/views/Assistent3'
 import type { ArtifactId } from './Artifacts'
+import { BUSINESS_TRIP_PLAN as plan, BUSINESS_TRIP_ROLES, BUSINESS_TRIP_ASSIGNEES } from './BusinessTripPlan'
 
 defineProps<{ artifactId: ArtifactId }>()
 const emit = defineEmits<{ requestDebug: [] }>()
@@ -21,25 +20,8 @@ const artifactTypes = [
 	{ label: 'Страница', icon: 'mdi-text-box-outline' },
 	{ label: 'TODO', icon: 'mdi-format-list-checks' },
 ]
-const plan = createPlan()
-plan.goal = 'Подавать и согласовывать заявки на командировки и проверять расходы после поездки.'
-plan.expenses = true
-plan.stages.revise.access.cost = 'write'
-plan.stages.expenses.required = ['actual']
-
 const stages = getStages(plan)
 const participants = [...new Set(stages.map((stage) => plan.stages[stage].role))]
-const responsibilities: Partial<Record<Role, string>> = {
-	author: 'Подаёт заявку, вносит правки по замечанию и отправляет её повторно.',
-	manager: 'Согласует поездку или возвращает заявку автору с комментарием.',
-	accountant: 'Проверяет и подтверждает фактические расходы после поездки.',
-}
-const assignmentRules: Record<Stage, string> = {
-	submit: 'Автором заявки становится сотрудник, который её создал.',
-	review: 'Задание назначается непосредственному руководителю автора заявки.',
-	revise: 'Заявка возвращается тому же сотруднику, который её подал.',
-	expenses: 'После согласования задание получает бухгалтер подразделения автора.',
-}
 
 const selectedStage = ref<Stage>('submit')
 const stageOptions = stages.map((value) => ({ value, label: TITLES[value] }))
@@ -90,11 +72,11 @@ const trial = computed(() => {
 	dl.codex-artifacts__definitions(v-else-if='artifactId === "roles"')
 		template(v-for='role in participants' :key='role')
 			dt {{ ROLES[role] }}
-			dd {{ responsibilities[role] }}
+			dd {{ BUSINESS_TRIP_ROLES[role] }}
 	dl.codex-artifacts__definitions(v-else-if='artifactId === "rules"')
 		template(v-for='stage in stages' :key='stage')
 			dt {{ TITLES[stage] }} · {{ ROLES[plan.stages[stage].role] }}
-			dd {{ assignmentRules[stage] }}
+			dd {{ BUSINESS_TRIP_ASSIGNEES[stage] }}
 	section(v-else-if='artifactId === "forms"')
 		q-select.q-mb-md(
 			v-model='selectedStage'
@@ -110,8 +92,7 @@ const trial = computed(() => {
 			task
 		)
 	section(v-else-if='artifactId === "debug"')
-		p Проверка выявляет недоступные обязательные поля, цикл без выхода
-			|  и совпадение ролей автора и согласующего.
+		p Пройдите маршрут пробной заявки от подачи до подтверждения расходов.
 		q-btn(
 			outline no-caps color='primary'
 			icon='mdi-play-outline' label='Запустить отладку'

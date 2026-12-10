@@ -8,10 +8,12 @@ import KeylineIconsBotSharp from '@/components/icons/KeylineIconsBotSharp.vue'
 import { getAppPublicationStatusLabel } from '@/constants/appPublicationStatuses'
 import { BUSINESS_TRIP_CHAT } from '@/constants/assistantChat'
 import type { AssistantChatMessage } from '@/types/assistantChat'
+import { createTrial, type IIssue, type ITrial } from '@/views/Assistent3'
 import type { Artifact, ArtifactId } from './Artifacts'
 import ArtifactsMenu from './ArtifactsMenu.vue'
 import ArtifactsPanel from './ArtifactsPanel.vue'
 import ChatListItem from './ChatListItem.vue'
+import DebugWorkspace from './DebugWorkspace.vue'
 
 interface IApplication {
 	id: string
@@ -20,6 +22,8 @@ interface IApplication {
 	expanded: boolean
 	pinned?: boolean
 	hasDebug?: boolean
+	debugTrial?: ITrial
+	debugIssues?: IIssue[]
 	author?: string
 	createdAt?: number
 	updatedAt?: number
@@ -211,7 +215,13 @@ const activeChat = computed(() =>
 	activeApplicationChats.value.find(({ id }) => id === workspace.value.activeChatId)
 )
 const debugSelected = computed(() =>
-	workspace.value.debugSelected && activeApplication.value?.hasDebug === true
+	workspace.value.debugSelected
+	&& activeApplication.value?.id === demoApplication.id
+	&& activeApplication.value.hasDebug === true
+)
+const debugChat = computed(() =>
+	activeApplicationChats.value.find(({ id }) => id === demoChatId)
+	?? activeApplicationChats.value[0]
 )
 const selectedApplicationId = computed(() =>
 	activeChat.value || debugSelected.value ? null : activeApplication.value?.id
@@ -300,6 +310,7 @@ function selectApplication(application: IApplication) {
 }
 
 function selectChat(chat: IChat) {
+	if (debugSelected.value) artifactsMode.value = 'closed'
 	workspace.value.activeApplicationId = getChatApplicationId(chat)
 	workspace.value.activeChatId = chat.id
 	workspace.value.debugSelected = false
@@ -313,7 +324,9 @@ function selectDebug(application: IApplication) {
 }
 
 function requestDebug() {
-	debugApplicationId.value = activeApplication.value?.id
+	if (activeApplication.value?.id === demoApplication.id) {
+		debugApplicationId.value = demoApplication.id
+	}
 }
 
 function startDebug() {
@@ -322,10 +335,22 @@ function startDebug() {
 	if (!application) return
 
 	application.hasDebug = true
+	application.debugTrial ??= createTrial()
 	application.expanded = true
 	historyOpen.value = false
 	selectDebug(application)
 	if (!compact.value) navigationOpen.value = true
+}
+
+function toggleDebugChat() {
+	if (artifactsDrawerOpen.value) {
+		artifactsDrawerOpen.value = false
+		return
+	}
+
+	if (!activeApplication.value) return
+	if (!debugChat.value) addChat(activeApplication.value)
+	artifactsDrawerOpen.value = true
 }
 
 function deleteChat(id: string) {
@@ -439,7 +464,7 @@ function deleteApplication() {
 	deleteApplicationOpen.value = false
 }
 
-function createChat(application: IApplication) {
+function addChat(application: IApplication) {
 	const chat = {
 		id: uid(),
 		applicationId: application.id,
@@ -450,6 +475,11 @@ function createChat(application: IApplication) {
 	}
 	application.expanded = true
 	workspace.value.chats.unshift(chat)
+	return chat
+}
+
+function createChat(application: IApplication) {
+	const chat = addChat(application)
 	focusChatId.value = chat.id
 	historyOpen.value = false
 	selectChat(chat)
@@ -583,7 +613,7 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 									@delete='deleteChat(chat.id)'
 								)
 								q-item.codex-workspace__application-debug.rounded-borders(
-									v-if='application.hasDebug'
+								v-if='application.id === demoApplication.id && application.hasDebug'
 									clickable
 									:active='debugSelected && activeApplication?.id === application.id'
 									active-class='codex-workspace__application-debug_active'
@@ -609,14 +639,37 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 			no-swipe-open
 		)
 			.relative-position.fit
-				div.fit(:ref='setDrawerTarget')
+				div.fit(v-show='!debugSelected' :ref='setDrawerTarget')
+				section.fit.column.no-wrap(
+					v-if='debugSelected && debugChat && artifactsDrawerOpen'
+					aria-labelledby='codex-debug-chat-title'
+				)
+					header.codex-workspace__chat-header.row.items-center.no-wrap
+						h2#codex-debug-chat-title.codex-workspace__section-title.col Чат
+						q-btn(
+							flat round dense color='primary'
+							icon='mdi-close' title='Закрыть чат'
+							@click='artifactsDrawerOpen = false'
+						)
+					AssistantChat.codex-workspace__conversation.col(
+						:key='debugChat.id'
+						:messages='debugChat.messages'
+						placeholder='Ваш запрос агенту'
+						v-model:draft='debugChat.draft'
+						@update:messages='updateMessages(debugChat, $event)'
+					)
+						template(#assistant-icon)
+							q-icon(size='16px' aria-hidden='true')
+								KeylineIconsBotSharp
+						template(#user-icon)
+							q-icon(name='mdi-account-outline' size='16px' aria-hidden='true')
 				.codex-workspace__artifacts-resizer(
 					v-if='artifactsDrawerOpen && !compact'
 					v-touch-pan.horizontal.mouse.preserveCursor='resizeArtifacts'
 					role='separator'
 					tabindex='0'
-					title='Изменить ширину панели артефактов'
-					aria-labelledby='codex-artifacts-title'
+					title='Изменить ширину правой панели'
+					:aria-labelledby='debugSelected ? "codex-debug-chat-title" : "codex-artifacts-title"'
 					aria-orientation='vertical'
 					:aria-valuemin='minArtifactsWidth'
 					:aria-valuemax='maxArtifactsWidth'
@@ -644,13 +697,22 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 							template(v-else-if='activeChat') {{ activeChat.title || emptyChatTitle }}
 							template(v-else-if='activeApplication') Свойства приложения
 							template(v-else='') Приложения
+					q-btn(
+						v-if='debugSelected'
+						flat no-caps color='primary' icon='mdi-message-text-outline' label='Чат'
+						:aria-expanded='artifactsDrawerOpen'
+						@click='toggleDebugChat'
+					)
 					ArtifactsMenu(
-						v-if='activeChat && activeApplication?.id === demoApplication.id'
+						v-else-if='activeChat && activeApplication?.id === demoApplication.id'
 						:icon-only='compact'
 						@open='openArtifact'
 					)
-				p.codex-workspace__empty.text-center.q-px-md(v-if='debugSelected')
-					| Здесь появятся результаты отладки.
+				DebugWorkspace(
+					v-if='debugSelected && activeApplication'
+					v-model:trial='activeApplication.debugTrial'
+					v-model:issues='activeApplication.debugIssues'
+				)
 				AssistantChat.codex-workspace__conversation.col(
 					v-else-if='activeChat'
 					:key='activeChat.id'
@@ -763,13 +825,14 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 			q-btn.close(round color='negative' icon='mdi-close' title='Закрыть' v-close-popup)
 			q-card-section
 				h2.text-h6.q-my-none#codex-debug-dialog-title Запуск отладки
-			q-card-section.q-pt-none#codex-debug-dialog-message Для отладки приложения понадобится время.
+			q-card-section.q-pt-none#codex-debug-dialog-message
+				| Пройдите маршрут пробной заявки от лица участников процесса.
 			q-card-actions(align='right')
 				q-btn(flat no-caps color='primary' label='Отмена' v-close-popup)
 				q-btn(unelevated no-caps color='primary' label='Запустить отладку' @click='startDebug')
 	Teleport(v-if='openedArtifacts.length && artifactsTarget' :to='artifactsTarget')
 		ArtifactsPanel(
-			v-show='artifactsMode !== "closed"'
+			v-show='!debugSelected && artifactsMode !== "closed"'
 			v-model='activeArtifact'
 			:expanded='chatCollapsed'
 			:tabs='openedArtifacts'

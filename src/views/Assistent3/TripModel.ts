@@ -178,7 +178,11 @@ export function getTrialProblem(plan: IPlan, trial: ITrial, edge: ITransition): 
 	if (trial.at === 'done') return ''
 	const { required } = plan.stages[trial.at]
 	const missing = plan.fields.find(field => required.includes(field.id) && !isFilled(field, trial.values[field.id]))
-	if (missing) return 'Заполните поле «' + missing.label + '».'
+	if (missing) {
+		return trial.values[missing.id]?.trim()
+			? 'Проверьте значение поля «' + missing.label + '».'
+			: 'Заполните поле «' + missing.label + '».'
+	}
 	const invalid = plan.fields.find(field => trial.values[field.id] && !isFilled(field, trial.values[field.id]))
 	if (invalid) return 'Проверьте значение поля «' + invalid.label + '».'
 	if (edge.label === 'Вернуть на доработку' && !trial.comment.trim()) return 'Напишите, что автору нужно исправить.'

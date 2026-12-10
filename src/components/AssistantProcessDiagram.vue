@@ -1,16 +1,39 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, useId, watch } from 'vue'
 import { Handle, MarkerType, Position, useVueFlow, VueFlow } from '@vue-flow/core'
 import type { Edge, Node } from '@vue-flow/core'
 import { Background, Controls, PanelPosition } from '@vue-flow/additional-components'
 
-const props = defineProps<{ selectStages?: boolean; preview?: boolean }>()
+const props = defineProps<{
+	selectStages?: boolean
+	preview?: boolean
+	inspect?: boolean
+	highlightedNode?: string
+}>()
 const emit = defineEmits<{
 	next: []
 	stageChange: [id?: string]
+	inspectNode: [id: string]
 }>()
-const titleId = props.selectStages ? 'assistant-forms-process-title' : 'assistant-process-title'
-const { getSelectedNodes } = useVueFlow()
+const flowId = useId()
+const titleId = flowId + '-process-title'
+const { getSelectedNodes } = useVueFlow(flowId)
+const canvas = ref<HTMLElement>()
+
+function getNodeRect(id: string) {
+	const bounds = canvas.value?.getBoundingClientRect()
+	const node = canvas.value?.querySelector(`[data-id="${CSS.escape(id)}"].vue-flow__node`)
+		?.getBoundingClientRect()
+	if (!bounds || !node) return
+
+	const left = Math.max(bounds.left, node.left, 0)
+	const top = Math.max(bounds.top, node.top, 0)
+	const right = Math.min(bounds.right, node.right, window.innerWidth)
+	const bottom = Math.min(bounds.bottom, node.bottom, window.innerHeight)
+	if (right > left && bottom > top) return { left, top, right, bottom }
+}
+
+defineExpose({ getNodeRect })
 
 watch(
 	() => getSelectedNodes.value[0]?.id,
@@ -70,9 +93,28 @@ const nodes = ref<Node[]>([
 		sourcePosition: Position.Left,
 	},
 	createStage('approved', 'Заявка согласована', 'employee', 324, 'output'),
-])
+].map((node): Node => {
+	if (!props.inspect) return node
 
-const edges: Edge[] = [
+	return {
+		...node,
+		focusable: true,
+		class: () => ({
+			'assistant-process__stage': node.type !== 'lane',
+			'assistant-process__inspectable': true,
+			'assistant-process__highlighted': props.highlightedNode === node.id,
+		}),
+		domAttributes: {
+			role: 'button',
+			'aria-haspopup': 'dialog',
+			onKeyup: (event: KeyboardEvent) => {
+				if (event.key === 'Enter' || event.key === ' ') emit('inspectNode', node.id)
+			},
+		},
+	}
+}))
+
+const edges = ([
 	{ id: 'request-manager', source: 'request', target: 'manager' },
 	{ id: 'manager-accounting', source: 'manager', target: 'accounting', label: 'Согласовано' },
 	{ id: 'manager-revision', source: 'manager', target: 'revision', label: 'Нужны правки' },
@@ -86,7 +128,13 @@ const edges: Edge[] = [
 		pathOptions: { offset: 8 },
 	},
 	{ id: 'accounting-approved', source: 'accounting', target: 'approved' },
-]
+] satisfies Edge[]).map<Edge>((edge) => ({
+	...edge,
+	class: () => ({
+		'assistant-process__edge_highlighted': props.highlightedNode === edge.source
+			|| props.highlightedNode === edge.target,
+	}),
+}))
 
 const defaultEdgeOptions = {
 	type: 'smoothstep',
@@ -104,8 +152,9 @@ section(
 )
 	h3.text-h6.q-mt-none.q-mb-sm(:id='titleId')
 		| {{ selectStages ? 'Схема процесса' : 'Согласование командировки' }}
-	.assistant-process__canvas
+	.assistant-process__canvas(ref='canvas')
 		VueFlow(
+			:id='flowId'
 			v-model:nodes='nodes'
 			:edges='edges'
 			:default-edge-options='defaultEdgeOptions'
@@ -122,6 +171,7 @@ section(
 			:delete-key-code='null'
 			:zoom-on-scroll='false'
 			:prevent-scrolling='false'
+			@node-click='props.inspect && emit("inspectNode", $event.node.id)'
 		)
 			template(v-slot:node-lane='{ data }')
 				.assistant-process__lane
@@ -187,8 +237,21 @@ section(
 	min-height: 0;
 }
 
-.assistant-process_selectable :deep(.vue-flow__node.selected) {
+.assistant-process_selectable :deep(.vue-flow__node.selected),
+.assistant-process__canvas :deep(.assistant-process__stage.assistant-process__highlighted) {
 	background: var(--dvviolet);
 	border-color: var(--dark2);
+}
+
+.assistant-process__canvas :deep(.assistant-process__inspectable) {
+	cursor: pointer;
+}
+
+.assistant-process__canvas :deep(.assistant-process__highlighted .assistant-process__lane-title) {
+	background: var(--selection);
+}
+
+.assistant-process__canvas :deep(.assistant-process__edge_highlighted .vue-flow__edge-path) {
+	stroke-width: 2;
 }
 </style>

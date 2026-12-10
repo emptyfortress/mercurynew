@@ -1,3 +1,13 @@
 export { default as TripForm } from './TripForm.vue'
-export { ROLES, TITLES, checkPlan, createPlan, createTrial, getStages } from './TripModel'
-export type { IIssue, Role, Stage } from './TripModel'
+export {
+	ROLES,
+	TITLES,
+	advanceTrial,
+	checkPlan,
+	createPlan,
+	createTrial,
+	getStages,
+	getTransitions,
+	getTrialProblem,
+} from './TripModel'
+export type { IIssue, ITransition, ITrial, Position, Role, Stage } from './TripModel'
