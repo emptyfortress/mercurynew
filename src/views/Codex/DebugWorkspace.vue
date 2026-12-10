@@ -257,6 +257,7 @@ function act(transition: ITransition) {
 			ref='diagram'
 			preview inspect
 			:highlighted-node='highlightedNode'
+			:focus-stage='dialogOpen && !inspectedRole'
 			@inspect-node='inspectNode'
 		)
 		section.q-mt-lg(aria-labelledby='codex-debug-check-title')
