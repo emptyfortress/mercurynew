@@ -8,7 +8,7 @@ import KeylineIconsBotSharp from '@/components/icons/KeylineIconsBotSharp.vue'
 import { getAppPublicationStatusLabel } from '@/constants/appPublicationStatuses'
 import { BUSINESS_TRIP_CHAT } from '@/constants/assistantChat'
 import type { AssistantChatMessage } from '@/types/assistantChat'
-import { createTrial, type IIssue, type ITrial } from '@/views/Assistent3'
+import { createTrial, type IIssue, type ITrial, type Role } from '@/views/Assistent3'
 import type { Artifact, ArtifactId } from './Artifacts'
 import ArtifactsMenu from './ArtifactsMenu.vue'
 import ArtifactsPanel from './ArtifactsPanel.vue'
@@ -24,6 +24,7 @@ interface IApplication {
 	hasDebug?: boolean
 	debugTrial?: ITrial
 	debugIssues?: IIssue[]
+	debugRoleRules?: Partial<Record<Role, string>>
 	author?: string
 	createdAt?: number
 	updatedAt?: number
@@ -712,6 +713,7 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 					v-if='debugSelected && activeApplication'
 					v-model:trial='activeApplication.debugTrial'
 					v-model:issues='activeApplication.debugIssues'
+					v-model:role-rules='activeApplication.debugRoleRules'
 				)
 				AssistantChat.codex-workspace__conversation.col(
 					v-else-if='activeChat'

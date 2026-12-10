@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 import type { QCard, TouchPanValue } from 'quasar'
 import AssistantProcessDiagram from '@/components/AssistantProcessDiagram.vue'
+import RoleRulesOptions from '@/components/RoleRulesOptions.vue'
 import {
 	ROLES,
 	TITLES,
@@ -10,7 +11,6 @@ import {
 	advanceTrial,
 	checkPlan,
 	createTrial,
-	getStages,
 	getTrialProblem,
 	type IIssue,
 	type ITransition,
@@ -42,6 +42,7 @@ const stagesByNode = new Map(
 
 const trial = defineModel<ITrial>('trial')
 const issues = defineModel<IIssue[]>('issues')
+const roleRules = defineModel<Partial<Record<Role, string>>>('roleRules')
 const DIALOG_MARGIN = 24
 const NODE_GAP = 32
 const diagram = ref<InstanceType<typeof AssistantProcessDiagram>>()
@@ -60,6 +61,7 @@ const dialogStyle = computed(() => ({
 let dragOrigin = { x: 0, y: 0 }
 const inspectedStage = ref<Position>()
 const inspectedRole = ref<Role>()
+const ruleDraft = ref<string>()
 const problem = ref('')
 const activeStage = computed(() => trial.value?.at ?? 'submit')
 const selectedStage = computed(() => inspectedStage.value ?? activeStage.value)
@@ -82,9 +84,6 @@ const dialogTitle = computed(() => {
 	if (selectedStage.value === 'done') return 'Итоги пробной заявки'
 	return TITLES[selectedStage.value]
 })
-const roleStages = computed(() =>
-	getStages(plan).filter((stage) => plan.stages[stage].role === inspectedRole.value)
-)
 const preview = createTrial()
 
 function placeDialog() {
@@ -180,8 +179,16 @@ function openRole(role: Role) {
 		openingAnchor.value = undefined
 	}
 	inspectedRole.value = role
+	ruleDraft.value = roleRules.value?.[role]
 	inspectedStage.value = undefined
 	dialogOpen.value = true
+}
+
+function saveRoleRule() {
+	if (!inspectedRole.value) return
+
+	roleRules.value = { ...roleRules.value, [inspectedRole.value]: ruleDraft.value }
+	dialogOpen.value = false
 }
 
 function inspectNode(id: string) {
@@ -278,6 +285,7 @@ function act(transition: ITransition) {
 	)
 		q-card.codex-debug__dialog(
 			ref='dialogCard'
+			:class='{ "codex-debug__dialog_role": inspectedRole }'
 			:style='dialogStyle'
 			@keydown.esc.stop='dialogOpen = false'
 		)
@@ -293,12 +301,12 @@ function act(transition: ITransition) {
 			) {{ dialogTitle }}
 			.codex-debug__dialog-body
 				q-card-section.q-pt-none(v-if='inspectedRole')
-					p {{ BUSINESS_TRIP_ROLES[inspectedRole] }}
-					h3.text-subtitle2.q-my-sm Правила выбора роли
-					dl.q-ma-none
-						template(v-for='stage in roleStages' :key='stage')
-							dt.text-weight-medium {{ TITLES[stage] }}
-							dd.q-ml-none.q-mb-sm {{ BUSINESS_TRIP_ASSIGNEES[stage] }}
+					p.q-mb-md {{ BUSINESS_TRIP_ROLES[inspectedRole] }}
+					h3.text-subtitle1.text-weight-medium.q-mt-none.q-mb-sm Правила выбора
+					RoleRulesOptions(:key='inspectedRole' v-model='ruleDraft')
+					q-card-actions.q-pa-none.q-mt-sm(align='right')
+						q-btn(flat color='primary' label='Отмена' v-close-popup)
+						q-btn(unelevated color='primary' label='Сохранить' @click='saveRoleRule')
 				q-card-section.q-pt-none(v-else-if='selectedStage === "done"')
 					template(v-if='trial?.at === "done"')
 						p Заявка прошла маршрут до конца. Фактические расходы подтверждены.
@@ -354,6 +362,10 @@ function act(transition: ITransition) {
 .codex-debug__dialog-body {
 	min-height: 0;
 	overflow: auto;
+}
+
+.codex-debug__dialog_role {
+	width: 900px;
 }
 
 .codex-debug__dialog-title {

@@ -1,18 +1,9 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import PersonalRoleOptions from '@/components/PersonalRoleOptions.vue'
-import GroupRoleOptions from '@/components/GroupRoleOptions.vue'
+import RoleRulesOptions from './RoleRulesOptions.vue'
 
 const modelValue = defineModel<boolean>()
 const role = defineModel<string>('role')
 const pers = defineModel<string>('pers')
-
-
-const close = () => {
-	modelValue.value = false
-}
-const tabs = ref('personal')
-
 const emit = defineEmits(['set'])
 const save = () => {
 	emit('set', pers.value)
@@ -29,21 +20,10 @@ q-dialog(v-model="modelValue")
 				|Правила выбора роли
 				span.zg {{ role }}
 		q-card-section
-			q-tabs(v-model="tabs" dense active-color="primary" indicator-color="primary" align='left')
-				q-tab(name="personal" label="Персональные роли")
-				q-tab(name="group" label="Групповые роли")
-			q-separator
-
-			q-tab-panels(v-model="tabs")
-				q-tab-panel(name="personal")
-					PersonalRoleOptions(v-model="pers")
-
-				q-tab-panel(name="group")
-					GroupRoleOptions(v-model="pers")
-
+			RoleRulesOptions(v-model='pers')
 		q-card-actions.q-mr-md.q-mb-md(align='right')
-			q-btn(flat color="primary" label="Отмена" v-close-popup) 
-			q-btn(unelevated color="primary" label="Сохранить" @click="save") 
+			q-btn(flat color="primary" label="Отмена" v-close-popup)
+			q-btn(unelevated color="primary" label="Сохранить" @click="save")
 </template>
 
 <style scoped lang="scss">
