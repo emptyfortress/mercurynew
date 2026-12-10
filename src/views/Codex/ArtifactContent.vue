@@ -10,7 +10,7 @@ import {
 	type Stage,
 } from '@/views/Assistent3'
 import type { ArtifactId } from './Artifacts'
-import { BUSINESS_TRIP_PLAN as plan, BUSINESS_TRIP_ROLES, BUSINESS_TRIP_ASSIGNEES } from './BusinessTripPlan'
+import { BUSINESS_TRIP_PLAN as plan, BUSINESS_TRIP_ROLES } from './BusinessTripPlan'
 
 defineProps<{ artifactId: ArtifactId }>()
 const emit = defineEmits<{ requestDebug: [] }>()
@@ -73,10 +73,6 @@ const trial = computed(() => {
 		template(v-for='role in participants' :key='role')
 			dt {{ ROLES[role] }}
 			dd {{ BUSINESS_TRIP_ROLES[role] }}
-	dl.codex-artifacts__definitions(v-else-if='artifactId === "rules"')
-		template(v-for='stage in stages' :key='stage')
-			dt {{ TITLES[stage] }} · {{ ROLES[plan.stages[stage].role] }}
-			dd {{ BUSINESS_TRIP_ASSIGNEES[stage] }}
 	section(v-else-if='artifactId === "forms"')
 		q-select.q-mb-md(
 			v-model='selectedStage'

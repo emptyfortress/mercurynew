@@ -5,11 +5,17 @@ import type { QInput, QScrollArea } from 'quasar'
 import type { AssistantChatMessage } from '@/types/assistantChat'
 
 const RECENT_MESSAGE_LIMIT = 5
+const messageTimeFormat = new Intl.DateTimeFormat('ru-RU', {
+	weekday: 'long',
+	hour: '2-digit',
+	minute: '2-digit',
+})
 
 const props = defineProps<{
 	compact?: boolean
 	autofocus?: boolean
 	placeholder?: string
+	contextId?: string
 	suggestions?: readonly string[]
 }>()
 const messages = defineModel<AssistantChatMessage[]>('messages', { required: true })
@@ -43,7 +49,9 @@ async function sendMessage() {
 	const text = draft.value.trim()
 	if (!text) return
 
-	messages.value = [...messages.value, { id: uid(), role: 'user', text }]
+	const message: AssistantChatMessage = { id: uid(), role: 'user', text, sentAt: Date.now() }
+	if (props.contextId) message.contextId = props.contextId
+	messages.value = [...messages.value, message]
 	draft.value = ''
 	await nextTick()
 	scrollToLatestMessage()
@@ -79,71 +87,83 @@ function updateMessage(id: string, text: string) {
 	q-scroll-area.col(ref='chatScrollArea' :content-style="{ width: '100%' }")
 		.q-px-md.q-pt-xs(role='log')
 			slot(v-if='!visibleMessages.length' name='empty')
-			q-chat-message.assistant-chat__message(
+			.assistant-chat__message-group.q-mb-sm(
 				v-for='message in visibleMessages'
 				:key='message.id'
-				:sent="message.role === 'user'"
-				:bg-color="message.role === 'user' ? 'blue-1' : 'blue-grey-1'"
-				text-color='primary'
-				:text='[message.text]'
+				:class='{ "assistant-chat__message-group_sent": message.role === "user" }'
 			)
-				template(v-slot:name='')
-					.row.items-center.q-gutter-x-xs(
-						:class="{ 'justify-end': message.role === 'user' }"
-					)
-						slot(:name='message.role + "-icon"')
-						span {{ message.role === 'user' ? 'Вы' : 'Ассистент' }}
-						template(v-if="!compact && message.role === 'user'")
-							q-btn(
-								flat round dense size='sm' color='primary' icon='mdi-pencil-outline'
-								title='Редактировать сообщение'
-							)
-								q-popup-edit(
-									:model-value='message.text'
-									buttons label-set='Сохранить' label-cancel='Отмена'
-									:validate='isMessageValid'
-									@update:model-value='updateMessage(message.id, $event)'
-									v-slot='scope'
-								)
-									q-input(
-										v-model='scope.value'
-										type='textarea' rows='3' autofocus outlined
-										label='Сообщение'
-									)
-							q-btn(
-								flat round dense size='sm' color='primary' icon='mdi-close'
-								title='Удалить сообщение' @click='removeMessage(message.id)'
-							)
-	q-form.assistant-chat__composer.col-auto.row.items-center.no-wrap.q-pa-sm(
-		@submit='sendMessage'
-	)
-		q-input.col(
-			ref='messageInput'
-			v-model='draft'
-			type='textarea' rows='2' outlined dense bg-color='white' hide-bottom-space
-			input-style='resize: none'
-			title='Сообщение'
-			:autofocus='autofocus'
-			:placeholder="placeholder ?? (compact ? 'Напишите сообщение' : 'Опишите приложение')"
-			@keydown.enter.exact='sendMessageOnEnter'
-		)
-			template(v-if='!compact' v-slot:prepend='')
-				q-btn(
-					type='button' flat round dense color='primary' icon='mdi-plus'
-					title='Добавить файл' aria-haspopup='dialog'
-					@click='attachmentDialogOpen = true'
+				q-chat-message.assistant-chat__message.q-mb-none(
+					:sent='message.role === "user"'
+					:bg-color='message.role === "user" ? "blue-1" : "blue-grey-1"'
+					text-color='primary'
+					:text='[message.text]'
 				)
-		q-btn(
-			type='submit' flat round dense color='primary' icon='mdi-send'
-			title='Отправить сообщение'
-			:disable='!isMessageValid(draft)'
-		)
+					template(v-slot:name='')
+						.row.items-center.q-gutter-x-xs(
+							:class='{ "justify-end": message.role === "user" }'
+						)
+							slot(:name='message.role + "-icon"')
+							span {{ message.role === 'user' ? 'Вы' : 'Ассистент' }}
+				.assistant-chat__message-meta.row.items-center.q-pt-xs(
+					v-if='message.sentAt !== undefined || (!compact && message.role === "user")'
+					:class='{ "justify-end": message.role === "user" }'
+				)
+					time.text-caption.text-grey-7(
+						v-if='message.sentAt !== undefined'
+						:datetime='new Date(message.sentAt).toISOString()'
+					) {{ messageTimeFormat.format(message.sentAt) }}
+					template(v-if='!compact && message.role === "user"')
+						q-btn.q-ml-xs(
+							flat round dense size='xs' color='secondary' icon='mdi-pencil-outline'
+							title='Редактировать сообщение'
+						)
+							q-popup-edit(
+								:model-value='message.text'
+								buttons label-set='Сохранить' label-cancel='Отмена'
+								:validate='isMessageValid'
+								@update:model-value='updateMessage(message.id, $event)'
+								v-slot='scope'
+							)
+								q-input(
+									v-model='scope.value'
+									type='textarea' rows='3' autofocus outlined
+									label='Сообщение'
+								)
+						q-btn.q-ml-xs(
+							flat round dense size='xs' color='secondary' icon='mdi-delete-outline'
+							title='Удалить сообщение' @click='removeMessage(message.id)'
+						)
+	q-form.assistant-chat__composer.col-auto.q-pa-sm(@submit='sendMessage')
+		.q-mb-xs(v-if='$slots["composer-context"]')
+			slot(name='composer-context')
+		.assistant-chat__input-row.row.items-center.no-wrap
+			q-input.col(
+				ref='messageInput'
+				v-model='draft'
+				type='textarea' rows='2' outlined dense bg-color='white' hide-bottom-space
+				input-style='resize: none'
+				title='Сообщение'
+				:autofocus='autofocus'
+				:placeholder="placeholder ?? (compact ? 'Напишите сообщение' : 'Опишите приложение')"
+				@keydown.enter.exact='sendMessageOnEnter'
+			)
+				template(v-if='!compact' v-slot:prepend='')
+					q-btn(
+						type='button' flat round dense color='primary' icon='mdi-plus'
+						title='Добавить файл' aria-haspopup='dialog'
+						@click='attachmentDialogOpen = true'
+					)
+			q-btn(
+				type='submit' flat round dense color='primary' icon='mdi-send'
+				title='Отправить сообщение'
+				:disable='!isMessageValid(draft)'
+			)
 	.assistant-chat__suggestions.col-auto.row.q-px-sm.q-pb-sm(v-if='visibleSuggestions.length')
-		q-chip.q-ma-none(
+		q-chip.assistant-chat__suggestion.q-ma-none(
 			v-for='suggestion in visibleSuggestions'
 			:key='suggestion'
 			:label='suggestion'
-			clickable dense color='secondary' text-color='white'
+			clickable dense :ripple='false'
 			@click='applySuggestion(suggestion)'
 		)
 	q-dialog(
@@ -166,8 +186,13 @@ function updateMessage(id: string, text: string) {
 	min-height: 0;
 }
 
-.assistant-chat__message :deep(.q-message-container > div) {
+.assistant-chat__message-group {
+	width: fit-content;
 	max-width: 90%;
+}
+
+.assistant-chat__message-group_sent {
+	margin-inline-start: auto;
 }
 
 .assistant-chat__message :deep(.q-message-text-content) {
@@ -175,12 +200,42 @@ function updateMessage(id: string, text: string) {
 	overflow-wrap: anywhere;
 }
 
+@media (hover: hover) {
+	.assistant-chat__message-meta {
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	.assistant-chat__message-group:hover .assistant-chat__message-meta,
+	.assistant-chat__message-group:focus-within .assistant-chat__message-meta {
+		opacity: 1;
+		pointer-events: auto;
+	}
+}
+
 .assistant-chat__composer {
-	gap: 0.5rem;
 	border-top: 1px solid var(--my-border-color);
+}
+
+.assistant-chat__input-row {
+	gap: 0.5rem;
 }
 
 .assistant-chat__suggestions {
 	gap: 8px;
+}
+
+.assistant-chat__suggestion {
+	background-color: transparent;
+	color: var(--q-secondary);
+}
+
+.assistant-chat__suggestion :deep(.q-focus-helper) {
+	display: none;
+}
+
+.no-touch .assistant-chat__suggestion:hover {
+	background-color: var(--q-secondary);
+	color: white;
 }
 </style>
