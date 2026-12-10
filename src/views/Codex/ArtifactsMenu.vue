@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { artifactGroups, type Artifact } from './Artifacts'
+import { artifactGroups, createArtifactTab, type Artifact } from './Artifacts'
 
 defineProps<{ iconOnly?: boolean; insidePanel?: boolean }>()
 const emit = defineEmits<{ open: [artifact: Artifact] }>()
@@ -31,6 +31,11 @@ q-btn(
 					q-item-section(avatar)
 						q-icon(:name='artifact.icon' color='primary' size='20px')
 					q-item-section {{ artifact.label }}
+			q-separator.q-my-xs
+			q-item(clickable role='menuitem' @click='emit("open", createArtifactTab)')
+				q-item-section(avatar)
+					q-icon(:name='createArtifactTab.icon' color='primary' size='20px')
+				q-item-section Создать артефакт
 </template>
 
 <style scoped lang="scss">

@@ -6,11 +6,19 @@ import type { AssistantChatMessage } from '@/types/assistantChat'
 
 const RECENT_MESSAGE_LIMIT = 5
 
-const props = defineProps<{ compact?: boolean; autofocus?: boolean; placeholder?: string }>()
+const props = defineProps<{
+	compact?: boolean
+	autofocus?: boolean
+	placeholder?: string
+	suggestions?: readonly string[]
+}>()
 const messages = defineModel<AssistantChatMessage[]>('messages', { required: true })
 const draft = defineModel<string>('draft', { required: true })
 const visibleMessages = computed(() =>
 	props.compact ? messages.value.slice(-RECENT_MESSAGE_LIMIT) : messages.value
+)
+const visibleSuggestions = computed(() =>
+	messages.value.at(-1)?.role === 'user' ? props.suggestions ?? [] : []
 )
 const messageInput = ref<QInput>()
 const chatScrollArea = ref<QScrollArea>()
@@ -49,6 +57,12 @@ function sendMessageOnEnter(event: KeyboardEvent) {
 	void sendMessage()
 }
 
+async function applySuggestion(suggestion: string) {
+	draft.value = suggestion
+	await nextTick()
+	messageInput.value?.focus()
+}
+
 function removeMessage(id: string) {
 	messages.value = messages.value.filter((message) => message.id !== id || message.role !== 'user')
 }
@@ -77,6 +91,7 @@ function updateMessage(id: string, text: string) {
 					.row.items-center.q-gutter-x-xs(
 						:class="{ 'justify-end': message.role === 'user' }"
 					)
+						slot(:name='message.role + "-icon"')
 						span {{ message.role === 'user' ? 'Вы' : 'Ассистент' }}
 						template(v-if="!compact && message.role === 'user'")
 							q-btn(
@@ -123,6 +138,14 @@ function updateMessage(id: string, text: string) {
 			title='Отправить сообщение'
 			:disable='!isMessageValid(draft)'
 		)
+	.assistant-chat__suggestions.col-auto.row.q-px-sm.q-pb-sm(v-if='visibleSuggestions.length')
+		q-chip.q-ma-none(
+			v-for='suggestion in visibleSuggestions'
+			:key='suggestion'
+			:label='suggestion'
+			clickable dense color='secondary' text-color='white'
+			@click='applySuggestion(suggestion)'
+		)
 	q-dialog(
 		v-if='!compact'
 		v-model='attachmentDialogOpen'
@@ -155,5 +178,9 @@ function updateMessage(id: string, text: string) {
 .assistant-chat__composer {
 	gap: 0.5rem;
 	border-top: 1px solid var(--my-border-color);
+}
+
+.assistant-chat__suggestions {
+	gap: 8px;
 }
 </style>

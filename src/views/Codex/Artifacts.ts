@@ -18,5 +18,11 @@ export const artifactGroups = [
 	},
 ] as const
 
-export type Artifact = (typeof artifactGroups)[number]['items'][number]
+export const createArtifactTab = {
+	id: 'create',
+	label: 'Создать',
+	icon: 'mdi-plus',
+} as const
+
+export type Artifact = (typeof artifactGroups)[number]['items'][number] | typeof createArtifactTab
 export type ArtifactId = Artifact['id']

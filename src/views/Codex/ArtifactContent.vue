@@ -16,6 +16,12 @@ import {
 import type { ArtifactId } from './Artifacts'
 
 defineProps<{ artifactId: ArtifactId }>()
+const artifactTypes = [
+	{ label: 'Ссылка', icon: 'mdi-link-variant' },
+	{ label: 'Файлы', icon: 'mdi-file-multiple-outline' },
+	{ label: 'Страница', icon: 'mdi-text-box-outline' },
+	{ label: 'TODO', icon: 'mdi-format-list-checks' },
+]
 const plan = createPlan()
 plan.goal = 'Подавать и согласовывать заявки на командировки и проверять расходы после поездки.'
 plan.expenses = true
@@ -55,7 +61,12 @@ function runChecks() {
 
 <template lang="pug">
 .codex-artifacts__content.q-pa-md
-	section(v-if='artifactId === "specification"')
+	.codex-artifacts__tiles(v-if='artifactId === "create"')
+		q-card.codex-artifacts__tile(v-for='type in artifactTypes' :key='type.label')
+			q-card-section.column.items-start.q-gutter-y-sm
+				q-icon(:name='type.icon' color='primary' size='24px' aria-hidden='true')
+				div.text-weight-medium {{ type.label }}
+	section(v-else-if='artifactId === "specification"')
 		p {{ plan.goal }}
 		h3.codex-artifacts__heading Маршрут заявки
 		ol.codex-artifacts__steps
@@ -135,6 +146,26 @@ function runChecks() {
 
 .codex-artifacts__content {
 	line-height: 1.55;
+}
+
+.codex-artifacts__tiles {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+	gap: 12px;
+	max-width: 40rem;
+}
+
+.codex-artifacts__tile {
+	border-radius: var(--rad);
+	background: var(--bgLight);
+	box-shadow: none;
+}
+
+.no-touch .codex-artifacts__tile:hover {
+	background: white;
+	outline: 1px solid var(--q-primary);
+	box-shadow: var(--shad);
+	cursor: pointer;
 }
 
 .codex-artifacts__steps {
