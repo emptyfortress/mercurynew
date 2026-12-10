@@ -5,7 +5,12 @@ import type { Artifact, ArtifactId } from './Artifacts'
 
 const props = defineProps<{ expanded: boolean; tabs: Artifact[] }>()
 const activeTab = defineModel<ArtifactId>()
-const emit = defineEmits<{ close: []; closeTab: [id: ArtifactId]; toggleChat: [] }>()
+const emit = defineEmits<{
+	close: []
+	closeTab: [id: ArtifactId]
+	toggleChat: []
+	requestDebug: []
+}>()
 const tabIds = computed(() => props.tabs.map(({ id }) => id))
 </script>
 
@@ -55,7 +60,7 @@ aside.codex-artifacts.fit.column.no-wrap(
 		:keep-alive-include='tabIds'
 	)
 		q-tab-panel.q-pa-none(v-for='tab in tabs' :key='tab.id' :name='tab.id')
-			ArtifactContent(:artifact-id='tab.id')
+			ArtifactContent(:artifact-id='tab.id' @request-debug='emit("requestDebug")')
 </template>
 
 <style scoped lang="scss">

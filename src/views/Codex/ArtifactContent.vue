@@ -5,17 +5,16 @@ import {
 	ROLES,
 	TITLES,
 	TripForm,
-	checkPlan,
 	createPlan,
 	createTrial,
 	getStages,
-	type IIssue,
 	type Role,
 	type Stage,
 } from '@/views/Assistent3'
 import type { ArtifactId } from './Artifacts'
 
 defineProps<{ artifactId: ArtifactId }>()
+const emit = defineEmits<{ requestDebug: [] }>()
 const artifactTypes = [
 	{ label: 'Ссылка', icon: 'mdi-link-variant' },
 	{ label: 'Файлы', icon: 'mdi-file-multiple-outline' },
@@ -52,11 +51,6 @@ const trial = computed(() => {
 	if (sample.at === 'revise') sample.comment = 'Уточните цель поездки и плановую стоимость.'
 	return sample
 })
-const issues = ref<IIssue[] | null>(null)
-
-function runChecks() {
-	issues.value = checkPlan(plan)
-}
 </script>
 
 <template lang="pug">
@@ -120,20 +114,10 @@ function runChecks() {
 			|  и совпадение ролей автора и согласующего.
 		q-btn(
 			outline no-caps color='primary'
-			icon='mdi-play-outline' label='Проверить спецификацию'
-			@click='runChecks'
+			icon='mdi-play-outline' label='Запустить отладку'
+			aria-haspopup='dialog'
+			@click='emit("requestDebug")'
 		)
-		.q-mt-md(v-if='issues' role='status')
-			q-banner.codex-artifacts__result.rounded-borders(v-if='!issues.length' dense)
-				template(v-slot:avatar='')
-					q-icon(name='mdi-check-circle-outline' color='positive')
-				| Проверка пройдена. Замечаний нет.
-			q-list(v-else='' separator)
-				q-item(v-for='issue in issues' :key='issue.id')
-					q-item-section
-						q-item-label(:class='issue.blocking ? "text-negative" : "text-warning"')
-							| {{ issue.blocking ? 'Ошибка' : 'Предупреждение' }}
-						q-item-label {{ issue.message }}
 </template>
 
 <style scoped lang="scss">
@@ -187,10 +171,6 @@ function runChecks() {
 
 .codex-artifacts__definitions dd {
 	margin: 0 0 12px;
-}
-
-.codex-artifacts__result {
-	background: var(--bgLight);
 }
 
 .codex-artifacts__content :deep(.trip-heading) {

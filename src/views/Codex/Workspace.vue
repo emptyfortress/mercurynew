@@ -5,6 +5,7 @@ import { uid, useQuasar, type TouchPanValue } from 'quasar'
 import AssistantChat from '@/components/AssistantChat.vue'
 import CooliconsChatPlus from '@/components/icons/CooliconsChatPlus.vue'
 import KeylineIconsBotSharp from '@/components/icons/KeylineIconsBotSharp.vue'
+import { getAppPublicationStatusLabel } from '@/constants/appPublicationStatuses'
 import { BUSINESS_TRIP_CHAT } from '@/constants/assistantChat'
 import type { AssistantChatMessage } from '@/types/assistantChat'
 import type { Artifact, ArtifactId } from './Artifacts'
@@ -15,8 +16,15 @@ import ChatListItem from './ChatListItem.vue'
 interface IApplication {
 	id: string
 	title: string
+	description?: string
 	expanded: boolean
 	pinned?: boolean
+	hasDebug?: boolean
+	author?: string
+	createdAt?: number
+	updatedAt?: number
+	status?: number
+	version?: string
 }
 
 interface IChat {
@@ -32,11 +40,28 @@ interface IWorkspace {
 	applications: IApplication[]
 	activeApplicationId: string | null
 	activeChatId: string | null
+	debugSelected: boolean
 	chats: IChat[]
 }
 
+const applicationTextFields = [
+	{ key: 'title', label: 'Название', placeholder: 'Указать название' },
+	{ key: 'description', label: 'Описание', placeholder: 'Добавить описание' },
+] as const
+type ApplicationTextField = typeof applicationTextFields[number]['key']
+
+const initialApplicationVersion = '1'
 const demoChatId = 'business-trips-demo'
-const demoApplication = { id: 'business-trips', title: 'Командировки', expanded: true }
+const demoApplicationDate = Date.UTC(2026, 11, 9)
+const demoApplication = {
+	id: 'business-trips',
+	title: 'Командировки',
+	expanded: true,
+	author: 'Орлов П.С.',
+	createdAt: demoApplicationDate,
+	updatedAt: demoApplicationDate,
+	status: 0,
+}
 const emptyChatTitle = 'Новый чат'
 const chatSuggestions = [
 	'Уточни требования',
@@ -50,13 +75,12 @@ const minArtifactsWidth = 320
 const minChatWidth = 352
 const resizeStep = 24
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium' })
+const applicationDateFormat = new Intl.DateTimeFormat('ru-RU', {
+	dateStyle: 'medium',
+	timeStyle: 'short',
+})
 const nameDialogs = {
 	createApplication: { title: 'Новое приложение', label: 'Название приложения', action: 'Создать' },
-	renameApplication: {
-		title: 'Переименовать приложение',
-		label: 'Название приложения',
-		action: 'Сохранить',
-	},
 	renameChat: { title: 'Переименовать чат', label: 'Название чата', action: 'Сохранить' },
 }
 const quasar = useQuasar()
@@ -94,8 +118,19 @@ const nameDialogMode = ref<keyof typeof nameDialogs>('renameChat')
 const nameDialog = computed(() => nameDialogs[nameDialogMode.value])
 const renameItemId = ref<string>()
 const nameDraft = ref('')
+const applicationEdit = ref<{ applicationId: string; field: ApplicationTextField; value: string }>()
+const applicationTitleEmpty = computed(() =>
+	applicationEdit.value?.field === 'title' && !applicationEdit.value.value.trim()
+)
 const deleteApplicationOpen = ref(false)
 const deleteApplicationId = ref<string>()
+const debugApplicationId = ref<string>()
+const debugDialogOpen = computed({
+	get: () => debugApplicationId.value !== undefined,
+	set: (open) => {
+		if (!open) debugApplicationId.value = undefined
+	},
+})
 let resizeStartWidth = defaultArtifactsWidth
 
 useEventListener('keydown', (event) => {
@@ -110,7 +145,8 @@ useEventListener('keydown', (event) => {
 const workspace = useStorage<IWorkspace>('mercury-codex-workspace-v1', {
 	applications: [{ ...demoApplication }],
 	activeApplicationId: demoApplication.id,
-	activeChatId: demoChatId,
+	activeChatId: null,
+	debugSelected: false,
 	chats: [
 		{
 			id: demoChatId,
@@ -142,6 +178,22 @@ const activeApplication = computed(() =>
 	workspace.value.applications.find(({ id }) => id === workspace.value.activeApplicationId)
 		?? orderedApplications.value[0]
 )
+const applicationProperties = computed(() => {
+	const application = activeApplication.value
+	if (!application) return []
+
+	const details = application.id === demoApplication.id
+		? { ...demoApplication, ...application }
+		: application
+	const { author, createdAt, updatedAt, status, version } = details
+	return [
+		{ label: 'Автор', value: author ?? 'Вы' },
+		{ label: 'Создано', value: formatApplicationDate(createdAt) },
+		{ label: 'Изменено', value: formatApplicationDate(updatedAt) },
+		{ label: 'Статус', value: getAppPublicationStatusLabel(status ?? 0) ?? '—' },
+		{ label: 'Версия', value: version ?? initialApplicationVersion },
+	]
+})
 const applicationToDelete = computed(() =>
 	workspace.value.applications.find(({ id }) => id === deleteApplicationId.value)
 )
@@ -157,15 +209,32 @@ const activeApplicationChats = computed(() =>
 )
 const activeChat = computed(() =>
 	activeApplicationChats.value.find(({ id }) => id === workspace.value.activeChatId)
-		?? activeApplicationChats.value[0]
+)
+const debugSelected = computed(() =>
+	workspace.value.debugSelected && activeApplication.value?.hasDebug === true
+)
+const selectedApplicationId = computed(() =>
+	activeChat.value || debugSelected.value ? null : activeApplication.value?.id
 )
 
 watch(() => activeApplication.value?.id, () => {
 	artifactsMode.value = 'closed'
 })
+watch(selectedApplicationId, () => saveApplicationEdit())
 
 function getChatApplicationId(chat: IChat) {
 	return chat.applicationId ?? demoApplication.id
+}
+
+function getApplicationHeaderClass(id: string) {
+	return [
+		'codex-workspace__application-header q-pl-none rounded-borders',
+		{ 'codex-workspace__application-header_active': id === selectedApplicationId.value },
+	]
+}
+
+function formatApplicationDate(timestamp?: number) {
+	return timestamp === undefined ? '—' : applicationDateFormat.format(timestamp)
 }
 
 function getChatCaption(chat: IChat) {
@@ -222,16 +291,50 @@ function closeArtifact(id: ArtifactId) {
 	if (!openedArtifacts.value.length) artifactsMode.value = 'closed'
 }
 
+function selectApplication(application: IApplication) {
+	workspace.value.activeApplicationId = application.id
+	workspace.value.activeChatId = null
+	workspace.value.debugSelected = false
+	artifactsMode.value = 'closed'
+	if (compact.value) navigationOpen.value = false
+}
+
 function selectChat(chat: IChat) {
 	workspace.value.activeApplicationId = getChatApplicationId(chat)
 	workspace.value.activeChatId = chat.id
+	workspace.value.debugSelected = false
+	if (chatCollapsed.value) artifactsMode.value = 'drawer'
 	if (compact.value) navigationOpen.value = false
+}
+
+function selectDebug(application: IApplication) {
+	selectApplication(application)
+	workspace.value.debugSelected = true
+}
+
+function requestDebug() {
+	debugApplicationId.value = activeApplication.value?.id
+}
+
+function startDebug() {
+	const application = workspace.value.applications.find(({ id }) => id === debugApplicationId.value)
+	debugDialogOpen.value = false
+	if (!application) return
+
+	application.hasDebug = true
+	application.expanded = true
+	historyOpen.value = false
+	selectDebug(application)
+	if (!compact.value) navigationOpen.value = true
 }
 
 function deleteChat(id: string) {
 	const wasActive = activeChat.value?.id === id
 	workspace.value.chats = workspace.value.chats.filter((chat) => chat.id !== id)
-	if (wasActive) workspace.value.activeChatId = activeApplicationChats.value[0]?.id ?? null
+	if (wasActive) {
+		workspace.value.activeChatId = null
+		artifactsMode.value = 'closed'
+	}
 }
 
 function showNameDialog(mode: keyof typeof nameDialogs, item?: { id: string; title: string }) {
@@ -246,18 +349,69 @@ function saveName() {
 	if (!title) return
 
 	if (nameDialogMode.value === 'createApplication') {
-		const id = uid()
-		workspace.value.applications.push({ id, title, expanded: true })
-		workspace.value.activeApplicationId = id
-		workspace.value.activeChatId = null
+		const now = Date.now()
+		const application: IApplication = {
+			id: uid(),
+			title,
+			expanded: true,
+			author: 'Вы',
+			createdAt: now,
+			updatedAt: now,
+			status: 0,
+			version: initialApplicationVersion,
+		}
+		workspace.value.applications.push(application)
+		selectApplication(application)
 	} else {
-		const items = nameDialogMode.value === 'renameApplication'
-			? workspace.value.applications
-			: workspace.value.chats
-		const item = items.find(({ id }) => id === renameItemId.value)
-		if (item) item.title = title
+		const chat = workspace.value.chats.find(({ id }) => id === renameItemId.value)
+		if (chat) chat.title = title
 	}
 	nameDialogOpen.value = false
+}
+
+function getApplicationTextValue(application: IApplication, field: ApplicationTextField) {
+	const edit = applicationEdit.value
+	return edit?.applicationId === application.id && edit.field === field
+		? edit.value
+		: application[field] ?? ''
+}
+
+function updateApplicationEdit(
+	application: IApplication,
+	field: ApplicationTextField,
+	value: string | number | null
+) {
+	const edit = applicationEdit.value
+	if (edit && (edit.applicationId !== application.id || edit.field !== field)) saveApplicationEdit()
+
+	applicationEdit.value = { applicationId: application.id, field, value: String(value ?? '') }
+}
+
+function saveApplicationEdit(field?: ApplicationTextField) {
+	const edit = applicationEdit.value
+	if (!edit || (field && field !== edit.field)) return
+
+	applicationEdit.value = undefined
+	const application = workspace.value.applications.find(({ id }) => id === edit.applicationId)
+	const value = edit.field === 'title' ? edit.value.trim() : edit.value
+	if (!application || (edit.field === 'title' && !value)) return
+	if (value === (application[edit.field] ?? '')) return
+
+	application[edit.field] = value
+	application.updatedAt = Date.now()
+}
+
+function handleApplicationEditKey(field: ApplicationTextField, event: KeyboardEvent) {
+	const edit = applicationEdit.value
+	if (edit?.field !== field || event.isComposing) return
+
+	if (event.key === 'Escape') {
+		event.preventDefault()
+		applicationEdit.value = undefined
+	} else if (event.key === 'Enter' && (edit.field === 'title' || event.ctrlKey || event.metaKey)) {
+		event.preventDefault()
+		if (edit.field !== 'title' || edit.value.trim()) saveApplicationEdit(field)
+	}
 }
 
 function confirmDeleteApplication(id: string) {
@@ -274,7 +428,8 @@ function deleteApplication() {
 	workspace.value.chats = workspace.value.chats.filter((chat) => getChatApplicationId(chat) !== id)
 	if (wasActive) {
 		workspace.value.activeApplicationId = orderedApplications.value[0]?.id ?? null
-		workspace.value.activeChatId = activeApplicationChats.value[0]?.id ?? null
+		workspace.value.activeChatId = null
+		workspace.value.debugSelected = false
 	}
 	if (id === demoApplication.id) {
 		artifactsMode.value = 'closed'
@@ -364,16 +519,21 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 							:key='application.id'
 							v-model='application.expanded'
 							:label='application.title'
-							dense dense-toggle switch-toggle-side
+							dense dense-toggle switch-toggle-side expand-icon-toggle
 							expand-icon='mdi-chevron-right'
 							expanded-icon='mdi-chevron-down'
 							expand-icon-class='codex-workspace__application-chevron'
-							header-class='codex-workspace__application-header q-pl-none rounded-borders'
+							:header-class='getApplicationHeaderClass(application.id)'
 						)
 							template(v-slot:header='')
 								q-item-section
-									q-item-label.text-weight-medium(lines='1' :title='application.title')
-										| {{ application.title }}
+									q-btn.codex-workspace__application-title(
+										flat dense no-caps align='left'
+										:title='application.title'
+										:aria-current='application.id === selectedApplicationId'
+										@click='selectApplication(application)'
+									)
+										span.ellipsis.text-weight-medium {{ application.title }}
 								q-item-section.q-pl-xs(v-if='application.pinned' side)
 									q-icon(name='mdi-pin-outline' color='primary' size='16px')
 								q-item-section.q-pl-xs(side)
@@ -398,13 +558,6 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 														)
 													q-item-section
 														| {{ application.pinned ? 'Открепить' : 'Закрепить' }}
-												q-item(
-													clickable role='menuitem'
-													@click='showNameDialog("renameApplication", application)'
-												)
-													q-item-section(avatar)
-														q-icon(name='mdi-pencil-outline' size='18px')
-													q-item-section Переименовать
 												q-separator
 												q-item.text-negative(
 													clickable role='menuitem'
@@ -413,14 +566,13 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 													q-item-section(avatar)
 														q-icon(name='mdi-delete-outline' size='18px')
 													q-item-section Удалить приложение
+												q-separator
+												q-item(clickable role='menuitem' @click='createChat(application)')
+													q-item-section(avatar)
+														q-icon(size='18px' aria-hidden='true')
+															CooliconsChatPlus
+													q-item-section Новый чат
 							q-list.q-pl-sm(dense)
-								q-btn.full-width(
-									flat no-caps align='left' color='primary'
-									@click='createChat(application)'
-								)
-									q-icon.on-left(aria-hidden='true')
-										CooliconsChatPlus
-									span Новый чат
 								ChatListItem(
 									v-for='chat in chats'
 									:key='chat.id'
@@ -430,6 +582,16 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 									@rename='showNameDialog("renameChat", chat)'
 									@delete='deleteChat(chat.id)'
 								)
+								q-item.codex-workspace__application-debug.rounded-borders(
+									v-if='application.hasDebug'
+									clickable
+									:active='debugSelected && activeApplication?.id === application.id'
+									active-class='codex-workspace__application-debug_active'
+									@click='selectDebug(application)'
+								)
+									q-item-section(avatar)
+										q-icon(name='mdi-clipboard-check-outline' size='18px')
+									q-item-section Отладка
 				.col-auto.q-pa-sm(v-if='!historyOpen')
 					q-separator
 					q-btn.full-width.q-mt-sm(
@@ -478,14 +640,19 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 							q-breadcrumbs-el(label='Приложения')
 							q-breadcrumbs-el(:label='activeApplication.title')
 						h1.codex-workspace__chat-title.ellipsis
-							| {{ activeChat ? activeChat.title || emptyChatTitle : activeApplication?.title || 'Приложения' }}
+							template(v-if='debugSelected') Отладка
+							template(v-else-if='activeChat') {{ activeChat.title || emptyChatTitle }}
+							template(v-else-if='activeApplication') Свойства приложения
+							template(v-else='') Приложения
 					ArtifactsMenu(
-						v-if='activeApplication?.id === demoApplication.id'
+						v-if='activeChat && activeApplication?.id === demoApplication.id'
 						:icon-only='compact'
 						@open='openArtifact'
 					)
+				p.codex-workspace__empty.text-center.q-px-md(v-if='debugSelected')
+					| Здесь появятся результаты отладки.
 				AssistantChat.codex-workspace__conversation.col(
-					v-if='activeChat'
+					v-else-if='activeChat'
 					:key='activeChat.id'
 					:messages='activeChat.messages'
 					:autofocus='activeChat.id === focusChatId'
@@ -503,9 +670,35 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 						.codex-workspace__empty.text-center.q-px-md
 							h2.codex-workspace__section-title Что нужно настроить?
 							p.q-mt-sm.q-mb-none Опишите задачу для приложения «{{ activeApplication?.title }}».
-				.codex-workspace__empty.text-center.q-px-md(v-else-if='activeApplication')
-					h2.codex-workspace__section-title Нет чатов
+				.col.overflow-auto.q-pa-md(v-else-if='activeApplication')
+					dl.codex-workspace__application-properties.q-ma-none
+						template(v-for='field in applicationTextFields' :key='field.key')
+							dt.text-weight-medium.q-pt-sm(:id='"codex-application-" + field.key') {{ field.label }}
+							dd.q-ma-none
+								q-input.codex-workspace__application-edit(
+									:key='activeApplication.id'
+									:model-value='getApplicationTextValue(activeApplication, field.key)'
+									:type='field.key === "description" ? "textarea" : "text"'
+									:autogrow='field.key === "description"'
+									:placeholder='field.placeholder'
+									:aria-labelledby='"codex-application-" + field.key'
+									:error='field.key === "title" && applicationTitleEmpty'
+									error-message='Введите название'
+									outlined dense hide-bottom-space
+									@update:model-value='updateApplicationEdit(activeApplication, field.key, $event)'
+									@blur='saveApplicationEdit(field.key)'
+									@keydown='handleApplicationEditKey(field.key, $event)'
+								)
+						template(v-for='{ label, value } in applicationProperties' :key='label')
+							dt.text-weight-medium {{ label }}
+							dd.q-ma-none {{ value }}
+					.q-mt-md
+						.row.q-gutter-sm
+							q-btn(unelevated no-caps color='primary' label='Опубликовать')
+							q-btn(outline no-caps color='primary' label='Создать версию')
+							q-btn(outline no-caps color='primary' label='Архивировать')
 					q-btn.q-mt-md(
+						v-if='!activeApplicationChats.length'
 						outline no-caps color='primary'
 						icon='mdi-plus' label='Создать чат'
 						@click='createChat(activeApplication)'
@@ -560,6 +753,20 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 					:disable='!applicationToDelete'
 					@click='deleteApplication'
 				)
+	q-dialog(
+		v-model='debugDialogOpen'
+		backdrop-filter='blur(4px) saturate(150%)'
+		aria-labelledby='codex-debug-dialog-title'
+		aria-describedby='codex-debug-dialog-message'
+	)
+		q-card(style='width: 400px')
+			q-btn.close(round color='negative' icon='mdi-close' title='Закрыть' v-close-popup)
+			q-card-section
+				h2.text-h6.q-my-none#codex-debug-dialog-title Запуск отладки
+			q-card-section.q-pt-none#codex-debug-dialog-message Для отладки приложения понадобится время.
+			q-card-actions(align='right')
+				q-btn(flat no-caps color='primary' label='Отмена' v-close-popup)
+				q-btn(unelevated no-caps color='primary' label='Запустить отладку' @click='startDebug')
 	Teleport(v-if='openedArtifacts.length && artifactsTarget' :to='artifactsTarget')
 		ArtifactsPanel(
 			v-show='artifactsMode !== "closed"'
@@ -569,6 +776,7 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 			@toggle-chat='toggleChat'
 			@close-tab='closeArtifact'
 			@close='artifactsMode = "closed"'
+			@request-debug='requestDebug'
 		)
 			template(v-slot:menu='')
 				ArtifactsMenu(icon-only inside-panel @open='openArtifact')
@@ -600,7 +808,40 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 	padding-inline-end: 8px;
 }
 
+.codex-workspace__navigation :deep(.codex-workspace__application-header_active),
+.codex-workspace__application-debug_active {
+	background: var(--selection);
+	color: var(--dark2);
+}
+
+.codex-workspace__application-debug :deep(.q-item__section--avatar) {
+	min-width: 32px;
+}
+
+.codex-workspace__application-title :deep(.q-btn__content) {
+	min-width: 0;
+}
+
+.codex-workspace__application-properties {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: 12px 24px;
+	overflow-wrap: anywhere;
+}
+
+.codex-workspace__application-edit :deep(.q-field__control::before) {
+	border-color: transparent;
+}
+
+.codex-workspace__application-edit:not(:focus-within) :deep(.q-field__control::before) {
+	background: transparent;
+}
+
 @media (hover: hover) {
+	.codex-workspace__application-edit:not(:focus-within) :deep(.q-field__control:hover::before) {
+		border-color: var(--my-border-color);
+	}
+
 	.codex-workspace__application-actions {
 		opacity: 0;
 		pointer-events: none;
