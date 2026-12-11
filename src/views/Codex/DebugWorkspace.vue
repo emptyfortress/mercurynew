@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
-import type { QCard, TouchPanValue } from 'quasar'
+import type { TouchPanValue } from 'quasar'
 import AssistantProcessDiagram from '@/components/AssistantProcessDiagram.vue'
+import MdiPencilOutline from '@/components/icons/MdiPencilOutline.vue'
 import RoleRulesOptions from '@/components/RoleRulesOptions.vue'
 import {
 	ROLES,
@@ -17,6 +18,7 @@ import {
 	type ITrial,
 	type Position,
 	type Role,
+	type Stage,
 } from '@/views/Assistent3'
 import {
 	BUSINESS_TRIP_ASSIGNEES,
@@ -43,11 +45,12 @@ const stagesByNode = new Map(
 const trial = defineModel<ITrial>('trial')
 const issues = defineModel<IIssue[]>('issues')
 const roleRules = defineModel<Partial<Record<Role, string>>>('roleRules')
+const emit = defineEmits<{ editDiagram: []; editForm: [stage: Stage] }>()
 const DIALOG_MARGIN = 24
 const NODE_GAP = 32
 const diagram = ref<InstanceType<typeof AssistantProcessDiagram>>()
 const dialogOpen = ref(false)
-const dialogCard = ref<QCard>()
+const dialogFrame = ref<HTMLElement>()
 const dialogOffset = ref({ x: 0, y: 0 })
 const dialogLimits = ref<{ width: number; height: number }>()
 const openingAnchor = ref<ReturnType<InstanceType<typeof AssistantProcessDiagram>['getNodeRect']>>()
@@ -71,13 +74,9 @@ const highlightedNode = computed(() => {
 	return Object.keys(LANE_ROLES).find((id) => LANE_ROLES[id] === inspectedRole.value)
 })
 const activeForm = computed(() => selectedStage.value === trial.value?.at)
-const activeTitle = computed(() => activeStage.value === 'done'
-	? 'Маршрут пройден'
-	: TITLES[activeStage.value]
-)
 const trialAction = computed(() => {
 	if (!trial.value) return 'Начать пробную заявку'
-	return trial.value.at === 'done' ? 'Посмотреть итоги' : 'Открыть текущий этап'
+	return trial.value.at === 'done' ? 'Посмотреть итоги' : 'Открыть'
 })
 const dialogTitle = computed(() => {
 	if (inspectedRole.value) return ROLES[inspectedRole.value]
@@ -87,9 +86,9 @@ const dialogTitle = computed(() => {
 const preview = createTrial()
 
 function placeDialog() {
-	const card = dialogCard.value?.$el
+	const frame = dialogFrame.value
 	const anchor = openingAnchor.value
-	if (!anchor || !(card instanceof HTMLElement)) return
+	if (!anchor || !frame) return
 
 	const left = DIALOG_MARGIN
 	const top = DIALOG_MARGIN
@@ -104,8 +103,8 @@ function placeDialog() {
 	const candidates = regions
 		.map((region) => ({
 			...region,
-			width: Math.min(card.offsetWidth, region.right - region.left),
-			height: Math.min(card.offsetHeight, region.bottom - region.top),
+			width: Math.min(frame.offsetWidth, region.right - region.left),
+			height: Math.min(frame.offsetHeight, region.bottom - region.top),
 		}))
 		.filter(({ width, height }) => width > 0 && height > 0)
 		.sort((a, b) => b.width * b.height - a.width * a.height)
@@ -133,14 +132,14 @@ function placeDialog() {
 	openingAnchor.value = undefined
 }
 
-watch([dialogCard, openingAnchor], placeDialog, { flush: 'post' })
+watch([dialogFrame, openingAnchor], placeDialog, { flush: 'post' })
 
 function moveDialog(x: number, y: number) {
-	const card = dialogCard.value?.$el
-	if (!(card instanceof HTMLElement)) return
+	const frame = dialogFrame.value
+	if (!frame) return
 
-	const maxX = Math.max(0, (window.innerWidth - card.offsetWidth) / 2 - DIALOG_MARGIN)
-	const maxY = Math.max(0, (window.innerHeight - card.offsetHeight) / 2 - DIALOG_MARGIN)
+	const maxX = Math.max(0, (window.innerWidth - frame.offsetWidth) / 2 - DIALOG_MARGIN)
+	const maxY = Math.max(0, (window.innerHeight - frame.offsetHeight) / 2 - DIALOG_MARGIN)
 	dialogOffset.value = {
 		x: Math.max(-maxX, Math.min(x, maxX)),
 		y: Math.max(-maxY, Math.min(y, maxY)),
@@ -151,7 +150,7 @@ function keepDialogInView() {
 	moveDialog(dialogOffset.value.x, dialogOffset.value.y)
 }
 
-useResizeObserver(dialogCard, keepDialogInView)
+useResizeObserver(dialogFrame, keepDialogInView)
 useEventListener('resize', keepDialogInView)
 
 const dragDialog: NonNullable<TouchPanValue> = ({ isFirst, offset }) => {
@@ -208,6 +207,14 @@ function openTrial() {
 	openStage(current.at)
 }
 
+function editForm() {
+	const stage = selectedStage.value
+	if (stage === 'done') return
+
+	dialogOpen.value = false
+	emit('editForm', stage)
+}
+
 function restartTrial() {
 	const fresh = createTrial()
 	trial.value = fresh
@@ -238,8 +245,12 @@ function act(transition: ITransition) {
 	.codex-debug.q-pa-md
 		p.q-mb-md {{ plan.goal }} Выберите этап или роль на диаграмме, чтобы открыть свойства.
 		.row.items-center.q-gutter-sm.q-mb-md
-			span(v-if='trial' role='status') {{ activeTitle }}
-			q-space
+			span(v-if='trial' role='status')
+				template(v-if='activeStage === "done"') Маршрут пройден
+				template(v-else='')
+					| Текущий этап:
+					strong.inline-block.q-ml-xs.q-px-sm.q-py-xs.rounded-borders.bg-blue-1.text-primary
+						| {{ TITLES[activeStage] }}
 			q-btn(
 				v-if='trial?.at === "done"'
 				outline no-caps color='primary'
@@ -252,6 +263,11 @@ function act(transition: ITransition) {
 				:label='trialAction'
 				aria-haspopup='dialog'
 				@click='openTrial'
+			)
+			q-space
+			q-btn(
+				outline no-caps color='primary' label='Редактировать диаграмму'
+				@click='emit("editDiagram")'
 			)
 		AssistantProcessDiagram(
 			ref='diagram'
@@ -284,65 +300,72 @@ function act(transition: ITransition) {
 		seamless
 		aria-labelledby='codex-debug-detail-title'
 	)
-		q-card.codex-debug__dialog(
-			ref='dialogCard'
+		.codex-debug__dialog(
+			ref='dialogFrame'
 			:class='{ "codex-debug__dialog_role": inspectedRole }'
 			:style='dialogStyle'
 			@keydown.esc.stop='dialogOpen = false'
 		)
-			q-btn.close(round color='negative' icon='mdi-close' title='Закрыть' v-close-popup)
-			h2#codex-debug-detail-title.codex-debug__dialog-title.text-h6.q-my-none.q-pa-md(
-				v-touch-pan.prevent.mouse='dragDialog'
-				tabindex='0'
-				title='Переместить окно. С клавиатуры используйте стрелки.'
-				@keydown.left.prevent='moveDialog(dialogOffset.x - 24, dialogOffset.y)'
-				@keydown.right.prevent='moveDialog(dialogOffset.x + 24, dialogOffset.y)'
-				@keydown.up.prevent='moveDialog(dialogOffset.x, dialogOffset.y - 24)'
-				@keydown.down.prevent='moveDialog(dialogOffset.x, dialogOffset.y + 24)'
-			) {{ dialogTitle }}
-			.codex-debug__dialog-body
-				q-card-section.q-pt-none(v-if='inspectedRole')
-					p.q-mb-md {{ BUSINESS_TRIP_ROLES[inspectedRole] }}
-					h3.text-subtitle1.text-weight-medium.q-mt-none.q-mb-sm Правила выбора
-					RoleRulesOptions(:key='inspectedRole' v-model='ruleDraft')
-					q-card-actions.q-pa-none.q-mt-sm(align='right')
-						q-btn(flat color='primary' label='Отмена' v-close-popup)
-						q-btn(unelevated color='primary' label='Сохранить' @click='saveRoleRule')
-				q-card-section.q-pt-none(v-else-if='selectedStage === "done"')
-					template(v-if='trial?.at === "done"')
-						p Заявка прошла маршрут до конца. Фактические расходы подтверждены.
-						dl.q-ma-none
-							template(v-for='field in plan.fields' :key='field.id')
-								dt.text-weight-medium {{ field.label }}
-								dd.q-ml-none.q-mb-sm {{ trial.values[field.id] || '—' }}
-						h3.text-subtitle2.q-my-sm Пройденные действия
-						ol.q-my-none.q-pl-lg
-							li(v-for='(entry, index) in trial.history' :key='index') {{ entry }}
-					p.q-mb-none(v-else) Итоги появятся после подтверждения расходов.
-				q-card-section.q-pt-none(v-else)
-					p.q-mb-sm {{ BUSINESS_TRIP_ASSIGNEES[selectedStage] }}
-					p.q-mb-sm(v-if='!activeForm') Действия доступны на текущем этапе пробной заявки.
-					TripForm(
-						:key='selectedStage'
-						:plan='plan'
-						:stage='selectedStage'
-						:role='plan.stages[selectedStage].role'
-						:trial='trial ?? preview'
-						:interactive='activeForm'
-						task
-						@input='updateValue'
-						@comment='updateComment'
-						@act='act'
-					)
-					q-banner.codex-debug__feedback.text-negative.rounded-borders.q-mt-sm(
-						v-if='problem' dense role='alert'
-					) {{ problem }}
-					q-expansion-item.q-mt-sm(
-						v-if='trial?.history.length'
-						dense icon='mdi-history' label='Пройденные действия'
-					)
-						ol.q-my-none.q-pl-lg
-							li(v-for='(entry, index) in trial.history' :key='index') {{ entry }}
+			q-card.codex-debug__dialog-main.column.no-wrap
+				q-btn.close(round color='negative' icon='mdi-close' title='Закрыть' v-close-popup)
+				h2#codex-debug-detail-title.codex-debug__dialog-title.text-h6.q-my-none.q-pa-md(
+					v-touch-pan.prevent.mouse='dragDialog'
+					tabindex='0'
+					title='Переместить окно. С клавиатуры используйте стрелки.'
+					@keydown.left.prevent='moveDialog(dialogOffset.x - 24, dialogOffset.y)'
+					@keydown.right.prevent='moveDialog(dialogOffset.x + 24, dialogOffset.y)'
+					@keydown.up.prevent='moveDialog(dialogOffset.x, dialogOffset.y - 24)'
+					@keydown.down.prevent='moveDialog(dialogOffset.x, dialogOffset.y + 24)'
+				) {{ dialogTitle }}
+				.codex-debug__dialog-body
+					q-card-section.q-pt-none(v-if='inspectedRole')
+						p.q-mb-md {{ BUSINESS_TRIP_ROLES[inspectedRole] }}
+						h3.text-subtitle1.text-weight-medium.q-mt-none.q-mb-sm Правила выбора
+						RoleRulesOptions(:key='inspectedRole' v-model='ruleDraft')
+						q-card-actions.q-pa-none.q-mt-sm(align='right')
+							q-btn(flat color='primary' label='Отмена' v-close-popup)
+							q-btn(unelevated color='primary' label='Сохранить' @click='saveRoleRule')
+					q-card-section.q-pt-none(v-else-if='selectedStage === "done"')
+						template(v-if='trial?.at === "done"')
+							p Заявка прошла маршрут до конца. Фактические расходы подтверждены.
+							dl.q-ma-none
+								template(v-for='field in plan.fields' :key='field.id')
+									dt.text-weight-medium {{ field.label }}
+									dd.q-ml-none.q-mb-sm {{ trial.values[field.id] || '—' }}
+							h3.text-subtitle2.q-my-sm Пройденные действия
+							ol.q-my-none.q-pl-lg
+								li(v-for='(entry, index) in trial.history' :key='index') {{ entry }}
+						p.q-mb-none(v-else) Итоги появятся после подтверждения расходов.
+					q-card-section.q-pt-none(v-else)
+						p.q-mb-sm {{ BUSINESS_TRIP_ASSIGNEES[selectedStage] }}
+						p.q-mb-sm(v-if='!activeForm') Действия доступны на текущем этапе пробной заявки.
+						TripForm(
+							:key='selectedStage'
+							:plan='plan'
+							:stage='selectedStage'
+							:role='plan.stages[selectedStage].role'
+							:trial='trial ?? preview'
+							:interactive='activeForm'
+							task
+							@input='updateValue'
+							@comment='updateComment'
+							@act='act'
+						)
+						q-banner.codex-debug__feedback.text-negative.rounded-borders.q-mt-sm(
+							v-if='problem' dense role='alert'
+						) {{ problem }}
+						q-expansion-item.q-mt-sm(
+							v-if='trial?.history.length'
+							dense icon='mdi-history' label='Пройденные действия'
+						)
+							ol.q-my-none.q-pl-lg
+								li(v-for='(entry, index) in trial.history' :key='index') {{ entry }}
+			q-card.col-auto(v-if='!inspectedRole && selectedStage !== "done"')
+				q-card-section.q-py-sm.row.justify-center
+					q-btn(flat no-caps color='primary' @click='editForm')
+						q-icon(left aria-hidden='true')
+							MdiPencilOutline
+						| Редактировать форму
 </template>
 
 <style scoped lang="scss">
@@ -354,10 +377,17 @@ function act(transition: ITransition) {
 .codex-debug__dialog {
 	--trip-line: var(--my-border-color);
 	--trip-tint: var(--bgLight);
+	position: relative;
 	width: 560px;
 	max-width: calc(100vw - 48px);
 	display: flex;
 	flex-direction: column;
+	gap: 12px;
+	overflow: visible;
+}
+
+.codex-debug__dialog-main {
+	min-height: 0;
 }
 
 .codex-debug__dialog-body {

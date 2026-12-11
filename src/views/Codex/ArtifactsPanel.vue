@@ -60,7 +60,8 @@ aside.codex-artifacts.fit.column.no-wrap(
 		:keep-alive-include='tabIds'
 	)
 		q-tab-panel.q-pa-none(v-for='tab in tabs' :key='tab.id' :name='tab.id')
-			ArtifactContent(:artifact-id='tab.id' @request-debug='emit("requestDebug")')
+			slot(:name='tab.id')
+				ArtifactContent(:artifact-id='tab.id' @request-debug='emit("requestDebug")')
 </template>
 
 <style scoped lang="scss">

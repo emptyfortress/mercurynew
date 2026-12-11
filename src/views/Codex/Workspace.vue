@@ -9,8 +9,9 @@ import KeylineIconsBotSharp from '@/components/icons/KeylineIconsBotSharp.vue'
 import { getAppPublicationStatusLabel } from '@/constants/appPublicationStatuses'
 import { BUSINESS_TRIP_CHAT } from '@/constants/assistantChat'
 import type { AssistantChatMessage } from '@/types/assistantChat'
-import { createTrial, type IIssue, type ITrial, type Role } from '@/views/Assistent3'
-import { debugArtifact, type Artifact, type ArtifactId } from './Artifacts'
+import { createTrial, type IIssue, type ITrial, type Role, type Stage } from '@/views/Assistent3'
+import ArtifactContent from './ArtifactContent.vue'
+import { diagramArtifact, formsArtifact, type Artifact, type ArtifactId } from './Artifacts'
 import ArtifactsMenu from './ArtifactsMenu.vue'
 import ArtifactsPanel from './ArtifactsPanel.vue'
 import ChatListItem from './ChatListItem.vue'
@@ -33,7 +34,6 @@ interface IDebugSession {
 	trial?: ITrial
 	issues?: IIssue[]
 	roleRules?: Partial<Record<Role, string>>
-	chatContext: Artifact | null
 }
 
 interface IChat {
@@ -104,20 +104,43 @@ const nameDialogs = {
 const quasar = useQuasar()
 const compact = computed(() => quasar.screen.width <= compactBreakpoint)
 const navigationWidth = computed(() => Math.min(256, quasar.screen.width - 24))
+const layoutWidth = ref(0)
+const workspaceWidth = computed(() => layoutWidth.value || quasar.screen.width)
+const defaultDebugWidth = computed(() => Math.round(workspaceWidth.value * 0.7))
 const preferredArtifactsWidth = ref(defaultArtifactsWidth)
+const preferredDebugWidth = ref<number>()
 const navigationOpen = ref(!compact.value)
 const navigationDocked = computed(() => navigationOpen.value && !compact.value)
-const maxArtifactsWidth = computed(() =>
-	quasar.screen.width - (navigationDocked.value ? navigationWidth.value : 0) - minChatWidth
-)
-const artifactsWidth = computed(() =>
-	compact.value
-		? Math.min(defaultArtifactsWidth, quasar.screen.width - 24)
-		: Math.min(preferredArtifactsWidth.value, maxArtifactsWidth.value)
-)
 const artifactsMode = ref<'closed' | 'drawer' | 'expanded'>('closed')
 const openedArtifacts = ref<Artifact[]>([])
 const activeArtifact = ref<ArtifactId>()
+const formStage = ref<Stage>('submit')
+const debugSession = ref<IDebugSession>()
+const usesDebugWidth = computed(() =>
+	debugSession.value !== undefined && (
+		activeArtifact.value === 'debug'
+		|| activeArtifact.value === diagramArtifact.id
+		|| activeArtifact.value === formsArtifact.id
+	)
+)
+const maxArtifactsWidth = computed(() =>
+	Math.max(
+		usesDebugWidth.value && !navigationDocked.value ? defaultDebugWidth.value : 0,
+		workspaceWidth.value - (navigationDocked.value ? navigationWidth.value : 0) - minChatWidth,
+	)
+)
+const artifactsWidth = computed(() => {
+	if (compact.value) {
+		const width = usesDebugWidth.value
+			? Math.max(minArtifactsWidth, defaultDebugWidth.value)
+			: defaultArtifactsWidth
+		return Math.min(width, workspaceWidth.value - 24)
+	}
+	const width = usesDebugWidth.value
+		? preferredDebugWidth.value ?? defaultDebugWidth.value
+		: preferredArtifactsWidth.value
+	return Math.min(width, maxArtifactsWidth.value)
+})
 const chatCollapsed = computed(() => artifactsMode.value === 'expanded')
 const artifactsDrawerOpen = computed({
 	get: () => artifactsMode.value === 'drawer',
@@ -142,8 +165,6 @@ const applicationTitleEmpty = computed(() =>
 )
 const deleteApplicationOpen = ref(false)
 const deleteApplicationId = ref<string>()
-const debugSession = ref<IDebugSession>()
-const debugViewOpen = ref(false)
 const debugApplicationId = ref<string>()
 const debugDialogOpen = computed({
 	get: () => debugApplicationId.value !== undefined,
@@ -197,7 +218,7 @@ const orderedApplications = computed(() =>
 	)
 )
 const activeApplication = computed(() => {
-	const applicationId = debugViewOpen.value ? demoApplication.id : workspace.value.activeApplicationId
+	const applicationId = workspace.value.activeApplicationId
 	return workspace.value.applications.find(({ id }) => id === applicationId)
 		?? orderedApplications.value[0]
 })
@@ -231,15 +252,11 @@ const activeApplicationChats = computed(() =>
 		?.chats ?? []
 )
 const hasArtifacts = computed(() => activeApplication.value?.id === demoApplication.id)
-const debugSelected = computed(() =>
-	debugViewOpen.value && debugSession.value !== undefined && hasArtifacts.value
+const activeChat = computed(() =>
+	activeApplicationChats.value.find(({ id }) => id === workspace.value.activeChatId)
 )
-const activeChat = computed(() => {
-	if (debugSelected.value) return
-	return activeApplicationChats.value.find(({ id }) => id === workspace.value.activeChatId)
-})
 const artifactsVisible = computed(() =>
-	hasArtifacts.value && !debugSelected.value && artifactsMode.value !== 'closed'
+	hasArtifacts.value && artifactsMode.value !== 'closed'
 )
 const contextOverride = ref<Artifact | null>()
 const questionContext = computed(() => {
@@ -249,12 +266,8 @@ const questionContext = computed(() => {
 		return openedArtifacts.value.find(({ id }) => id === activeArtifact.value)
 	}
 })
-const debugChat = computed(() =>
-	activeApplicationChats.value.find(({ id }) => id === demoChatId)
-	?? activeApplicationChats.value[0]
-)
 const selectedApplicationId = computed(() =>
-	activeChat.value || debugSelected.value ? null : activeApplication.value?.id
+	activeChat.value ? null : activeApplication.value?.id
 )
 
 watch(() => activeApplication.value?.id, () => {
@@ -300,10 +313,12 @@ function setDrawerTarget(target: Element | ComponentPublicInstance | null) {
 }
 
 function setArtifactsWidth(width: number) {
-	preferredArtifactsWidth.value = Math.max(
+	const resizedWidth = Math.max(
 		minArtifactsWidth,
 		Math.min(width, maxArtifactsWidth.value)
 	)
+	if (usesDebugWidth.value) preferredDebugWidth.value = resizedWidth
+	else preferredArtifactsWidth.value = resizedWidth
 }
 
 const resizeArtifacts: NonNullable<TouchPanValue> = ({ isFirst, offset }) => {
@@ -323,6 +338,11 @@ function openArtifact(artifact: Artifact) {
 	if (artifactsMode.value === 'closed') artifactsMode.value = 'drawer'
 }
 
+function openStageForm(stage: Stage) {
+	formStage.value = stage
+	openArtifact(formsArtifact)
+}
+
 function selectQuestionContext(artifact: Artifact) {
 	if (artifactsVisible.value) {
 		openArtifact(artifact)
@@ -337,6 +357,7 @@ function closeArtifact(id: ArtifactId) {
 	if (index === -1) return
 
 	openedArtifacts.value.splice(index, 1)
+	if (id === formsArtifact.id) formStage.value = 'submit'
 	if (activeArtifact.value === id) {
 		activeArtifact.value = (openedArtifacts.value[index] ?? openedArtifacts.value[index - 1])?.id
 	}
@@ -346,24 +367,14 @@ function closeArtifact(id: ArtifactId) {
 function selectApplication(application: IApplication) {
 	workspace.value.activeApplicationId = application.id
 	workspace.value.activeChatId = null
-	debugViewOpen.value = false
 	artifactsMode.value = 'closed'
 	if (compact.value) navigationOpen.value = false
 }
 
 function selectChat(chat: IChat) {
-	if (debugSelected.value) artifactsMode.value = 'closed'
 	workspace.value.activeApplicationId = getChatApplicationId(chat)
 	workspace.value.activeChatId = chat.id
-	debugViewOpen.value = false
 	if (chatCollapsed.value) artifactsMode.value = 'drawer'
-	if (compact.value) navigationOpen.value = false
-}
-
-function selectDebug() {
-	if (!debugSession.value) return
-	debugViewOpen.value = true
-	artifactsMode.value = 'closed'
 	if (compact.value) navigationOpen.value = false
 }
 
@@ -374,26 +385,16 @@ function requestDebug() {
 }
 
 function startDebug() {
-	const application = workspace.value.applications.find(({ id }) => id === debugApplicationId.value)
+	const applicationId = debugApplicationId.value
 	debugDialogOpen.value = false
-	if (!application) return
+	if (
+		applicationId !== demoApplication.id || !hasArtifacts.value || activeArtifact.value !== 'debug'
+	) return
 
-	debugSession.value ??= { trial: createTrial(), chatContext: debugArtifact }
-	application.expanded = true
-	historyOpen.value = false
-	selectDebug()
-	if (!compact.value) navigationOpen.value = true
-}
-
-function toggleDebugChat() {
-	if (artifactsDrawerOpen.value) {
-		artifactsDrawerOpen.value = false
-		return
-	}
-
-	if (!activeApplication.value) return
-	if (!debugChat.value) addChat(activeApplication.value)
-	artifactsDrawerOpen.value = true
+	debugSession.value ??= { trial: createTrial() }
+	preferredDebugWidth.value = undefined
+	navigationOpen.value = false
+	artifactsMode.value = 'drawer'
 }
 
 function deleteChat(id: string) {
@@ -401,7 +402,7 @@ function deleteChat(id: string) {
 	workspace.value.chats = workspace.value.chats.filter((chat) => chat.id !== id)
 	if (wasActive) {
 		workspace.value.activeChatId = null
-		if (!debugSelected.value) artifactsMode.value = 'closed'
+		artifactsMode.value = 'closed'
 	}
 }
 
@@ -500,7 +501,7 @@ function deleteApplication() {
 	}
 	if (id === demoApplication.id) {
 		debugSession.value = undefined
-		debugViewOpen.value = false
+		preferredDebugWidth.value = undefined
 		artifactsMode.value = 'closed'
 		openedArtifacts.value = []
 		activeArtifact.value = undefined
@@ -542,7 +543,7 @@ function updateMessages(chat: IChat, messages: AssistantChatMessage[]) {
 
 <template lang="pug">
 q-page.codex-workspace(:style-fn='getWorkspaceStyle')
-	q-layout.fit(container view='hhh Lpr fff')
+	q-layout.fit(container view='hhh Lpr fff' @resize='layoutWidth = $event.width')
 		q-drawer.codex-workspace__navigation-drawer(
 			v-model='navigationOpen'
 			:behavior='compact ? "mobile" : "desktop"'
@@ -656,16 +657,6 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 									@rename='showNameDialog("renameChat", chat)'
 									@delete='deleteChat(chat.id)'
 								)
-								q-item.codex-workspace__application-debug.rounded-borders(
-									v-if='application.id === demoApplication.id && debugSession'
-									clickable
-									:active='debugSelected && activeApplication?.id === application.id'
-									active-class='codex-workspace__application-debug_active'
-									@click='selectDebug'
-								)
-									q-item-section(avatar)
-										q-icon(name='mdi-clipboard-check-outline' size='18px')
-									q-item-section Отладка
 				.col-auto.q-pa-sm(v-if='!historyOpen')
 					q-separator
 					q-btn.full-width.q-mt-sm(
@@ -683,46 +674,14 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 			no-swipe-open
 		)
 			.relative-position.fit
-				div.fit(v-show='!debugSelected' :ref='setDrawerTarget')
-				section.fit.column.no-wrap(
-					v-if='debugSelected && debugSession && debugChat && artifactsDrawerOpen'
-					aria-labelledby='codex-debug-chat-title'
-				)
-					header.codex-workspace__chat-header.row.items-center.no-wrap
-						h2#codex-debug-chat-title.codex-workspace__section-title.col Чат
-						q-btn(
-							flat round dense color='primary'
-							icon='mdi-close' title='Закрыть чат'
-							@click='artifactsDrawerOpen = false'
-						)
-					AssistantChat.codex-workspace__conversation.col(
-						:key='debugChat.id'
-						:messages='debugChat.messages'
-						:context-id='debugSession.chatContext?.id'
-						placeholder='Ваш запрос агенту'
-						v-model:draft='debugChat.draft'
-						@update:messages='updateMessages(debugChat, $event)'
-					)
-						template(v-slot:composer-context='')
-							ArtifactsMenu(
-								context-picker
-								:context='debugSession.chatContext'
-								@open='debugSession.chatContext = $event'
-								@clear='debugSession.chatContext = null'
-							)
-						template(v-slot:assistant-icon='')
-							q-icon(size='16px' aria-hidden='true')
-								KeylineIconsBotSharp
-						template(v-slot:user-icon='')
-							q-icon(size='16px' aria-hidden='true')
-								EpAvatar
+				div.fit(:ref='setDrawerTarget')
 				.codex-workspace__artifacts-resizer(
 					v-if='artifactsDrawerOpen && !compact'
 					v-touch-pan.horizontal.mouse.preserveCursor='resizeArtifacts'
 					role='separator'
 					tabindex='0'
 					title='Изменить ширину правой панели'
-					:aria-labelledby='debugSelected ? "codex-debug-chat-title" : "codex-artifacts-title"'
+					aria-labelledby='codex-artifacts-title'
 					aria-orientation='vertical'
 					:aria-valuemin='minArtifactsWidth'
 					:aria-valuemax='maxArtifactsWidth'
@@ -746,29 +705,16 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 							q-breadcrumbs-el(label='Приложения')
 							q-breadcrumbs-el(:label='activeApplication.title')
 						h1.codex-workspace__chat-title.ellipsis
-							template(v-if='debugSelected') Отладка
-							template(v-else-if='activeChat') {{ activeChat.title || emptyChatTitle }}
+							template(v-if='activeChat') {{ activeChat.title || emptyChatTitle }}
 							template(v-else-if='activeApplication') Свойства приложения
 							template(v-else='') Приложения
-					q-btn(
-						v-if='debugSelected'
-						flat no-caps color='primary' icon='mdi-message-text-outline' label='Чат'
-						:aria-expanded='artifactsDrawerOpen'
-						@click='toggleDebugChat'
-					)
 					ArtifactsMenu(
-						v-else-if='activeChat && hasArtifacts'
+						v-if='activeChat && hasArtifacts'
 						:icon-only='compact'
 						@open='openArtifact'
 					)
-				DebugWorkspace(
-					v-if='debugSelected && debugSession'
-					v-model:trial='debugSession.trial'
-					v-model:issues='debugSession.issues'
-					v-model:role-rules='debugSession.roleRules'
-				)
 				AssistantChat.codex-workspace__conversation.col(
-					v-else-if='activeChat'
+					v-if='activeChat'
 					:key='activeChat.id'
 					:messages='activeChat.messages'
 					:context-id='questionContext?.id'
@@ -895,7 +841,7 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 				q-btn(unelevated no-caps color='primary' label='Запустить отладку' @click='startDebug')
 	Teleport(v-if='openedArtifacts.length && artifactsTarget' :to='artifactsTarget')
 		ArtifactsPanel(
-			v-show='!debugSelected && artifactsMode !== "closed"'
+			v-show='artifactsVisible'
 			v-model='activeArtifact'
 			:expanded='chatCollapsed'
 			:tabs='openedArtifacts'
@@ -904,6 +850,17 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 			@close='artifactsMode = "closed"'
 			@request-debug='requestDebug'
 		)
+			template(v-if='debugSession' v-slot:debug='')
+				DebugWorkspace(
+					v-if='debugSession && artifactsVisible && activeArtifact === "debug"'
+					v-model:trial='debugSession.trial'
+					v-model:issues='debugSession.issues'
+					v-model:role-rules='debugSession.roleRules'
+					@edit-diagram='openArtifact(diagramArtifact)'
+					@edit-form='openStageForm'
+				)
+			template(v-slot:forms='')
+				ArtifactContent(artifact-id='forms' v-model:selected-stage='formStage')
 			template(v-slot:menu='')
 				ArtifactsMenu(icon-only inside-panel @open='openArtifact')
 			template(v-slot:navigation='')
@@ -934,14 +891,9 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 	padding-inline-end: 8px;
 }
 
-.codex-workspace__navigation :deep(.codex-workspace__application-header_active),
-.codex-workspace__application-debug_active {
+.codex-workspace__navigation :deep(.codex-workspace__application-header_active) {
 	background: var(--selection);
 	color: var(--dark2);
-}
-
-.codex-workspace__application-debug :deep(.q-item__section--avatar) {
-	min-width: 32px;
 }
 
 .codex-workspace__application-title :deep(.q-btn__content) {

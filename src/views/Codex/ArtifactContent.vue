@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import AssistantProcessDiagram from '@/components/AssistantProcessDiagram.vue'
 import {
 	ROLES,
@@ -14,6 +14,7 @@ import { BUSINESS_TRIP_PLAN as plan, BUSINESS_TRIP_ROLES } from './BusinessTripP
 
 defineProps<{ artifactId: ArtifactId }>()
 const emit = defineEmits<{ requestDebug: [] }>()
+const selectedStage = defineModel<Stage>('selectedStage', { default: 'submit' })
 const artifactTypes = [
 	{ label: 'Ссылка', icon: 'mdi-link-variant' },
 	{ label: 'Файлы', icon: 'mdi-file-multiple-outline' },
@@ -23,7 +24,6 @@ const artifactTypes = [
 const stages = getStages(plan)
 const participants = [...new Set(stages.map((stage) => plan.stages[stage].role))]
 
-const selectedStage = ref<Stage>('submit')
 const stageOptions = stages.map((value) => ({ value, label: TITLES[value] }))
 const trial = computed(() => {
 	const sample = createTrial()
