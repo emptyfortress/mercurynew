@@ -21,17 +21,17 @@ aside.codex-artifacts.fit.column.no-wrap(
 )
 	header.codex-artifacts__header.row.items-center.no-wrap.q-gutter-x-sm
 		slot(name='navigation')
-		h2.codex-artifacts__title.col#codex-artifacts-title Артефакты
+		h2.codex-artifacts__title.col#codex-artifacts-title Результаты
 		slot(name='menu')
 		q-btn(
 			flat round dense color='primary'
 			:icon='expanded ? "mdi-message-text-outline" : "mdi-arrow-expand-horizontal"'
-			:title='expanded ? "Показать чат" : "Развернуть артефакты и скрыть чат"'
+			:title='expanded ? "Показать чат" : "Развернуть результаты и скрыть чат"'
 			@click='emit("toggleChat")'
 		)
 		q-btn(
 			flat round dense color='primary'
-			icon='mdi-close' title='Скрыть панель артефактов'
+			icon='mdi-close' title='Скрыть панель результатов'
 			@click='emit("close")'
 		)
 	q-tabs.codex-artifacts__tabs.col-auto(

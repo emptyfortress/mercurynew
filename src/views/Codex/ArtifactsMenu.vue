@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import IconautScanText from '@/components/icons/IconautScanText.vue'
-import { artifactGroups, createArtifactTab, type Artifact } from './Artifacts'
+import IconParkOutlinePlay from '@/components/icons/IconParkOutlinePlay.vue'
+import { artifactGroups, contextArtifactGroups, createArtifactTab, type Artifact } from './Artifacts'
 
 const props = defineProps<{
 	iconOnly?: boolean
@@ -10,7 +11,8 @@ const props = defineProps<{
 	context?: Artifact | null
 }>()
 const emit = defineEmits<{ open: [artifact: Artifact]; clear: [] }>()
-const buttonLabel = computed(() => props.contextPicker ? 'Задать контекст' : 'Артефакты')
+const menuGroups = computed(() => props.contextPicker ? contextArtifactGroups : artifactGroups)
+const buttonLabel = computed(() => props.contextPicker ? 'Задать контекст' : 'Результаты')
 const buttonIcon = computed(() => {
 	if (props.contextPicker) return
 	return props.insidePanel ? 'mdi-plus' : 'mdi-file-document-multiple-outline'
@@ -32,7 +34,7 @@ q-btn(
 	flat no-caps color='primary'
 	:icon='buttonIcon'
 	:label='contextPicker || iconOnly ? undefined : buttonLabel'
-	:title='insidePanel ? "Открыть артефакт" : buttonLabel'
+	:title='insidePanel ? "Открыть результат" : buttonLabel'
 	:dense='insidePanel || contextPicker'
 	:size='contextPicker ? "sm" : undefined'
 	:round='insidePanel'
@@ -48,10 +50,13 @@ q-btn(
 		:self='contextPicker ? "bottom left" : undefined'
 	)
 		q-list.codex-artifacts-menu(dense padding role='menu')
-			template(v-for='group in artifactGroups' :key='group.title')
-				template(v-if='group.title')
-					q-separator.q-my-xs
-					q-item-label.text-weight-bold(header) {{ group.title }}
+			template(v-for='(group, index) in menuGroups' :key='group.items[0].id')
+				q-separator.q-my-xs(v-if='index > 0')
+				q-item-label.q-pb-xs.text-caption.text-weight-light.text-uppercase(
+					v-if='group.title'
+					header
+				)
+					| {{ group.title }}
 				q-item(
 					v-for='artifact in group.items'
 					:key='artifact.id'
@@ -60,14 +65,16 @@ q-btn(
 					@click='emit("open", artifact)'
 				)
 					q-item-section(avatar)
-						q-icon(:name='artifact.icon' color='primary' size='20px')
+						q-icon(v-if='!contextPicker && artifact.id === "debug"' color='primary' size='20px')
+							IconParkOutlinePlay
+						q-icon(v-else :name='artifact.icon' color='primary' size='20px')
 					q-item-section {{ artifact.label }}
 			template(v-if='!contextPicker')
 				q-separator.q-my-xs
 				q-item(clickable role='menuitem' @click='emit("open", createArtifactTab)')
 					q-item-section(avatar)
 						q-icon(:name='createArtifactTab.icon' color='primary' size='20px')
-					q-item-section Создать артефакт
+					q-item-section {{ createArtifactTab.label }}
 </template>
 
 <style scoped lang="scss">

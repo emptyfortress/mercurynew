@@ -60,6 +60,7 @@ type ApplicationTextField = typeof applicationTextFields[number]['key']
 
 const initialApplicationVersion = '1'
 const demoChatId = 'business-trips-demo'
+const demoSummaryId = 'business-trips-summary'
 const demoApplicationDate = Date.UTC(2026, 11, 9)
 const demoApplication = {
 	id: 'business-trips',
@@ -73,9 +74,9 @@ const demoApplication = {
 const demoMessages: readonly AssistantChatMessage[] = [
 	...BUSINESS_TRIP_CHAT,
 	{
-		id: 'business-trips-summary',
+		id: demoSummaryId,
 		role: 'assistant',
-		text: 'Сотрудник подаёт заявку, руководитель согласует её или возвращает на доработку. После поездки бухгалтер проверяет расходы. Спецификацию, схему процесса и формы по этапам можно открыть в панели «Артефакты».',
+		text: 'Сотрудник подаёт заявку, руководитель согласует её или возвращает на доработку. После поездки бухгалтер проверяет расходы. Спецификацию, схему процесса и формы по этапам можно открыть в панели «Результаты».',
 		sentAt: Date.UTC(2026, 11, 9, 11, 45),
 	},
 ]
@@ -179,6 +180,9 @@ const workspace = useStorage<IWorkspace>('mercury-codex-workspace-v1', {
 
 const savedDemoChat = workspace.value.chats.find(({ id }) => id === demoChatId)
 for (const message of savedDemoChat?.messages ?? []) {
+	if (message.id === demoSummaryId) {
+		message.text = message.text.replace('в панели «Артефакты»', 'в панели «Результаты»')
+	}
 	if (message.sentAt !== undefined) continue
 	const demoMessage = demoMessages.find(({ id }) => id === message.id)
 	if (demoMessage?.sentAt !== undefined) message.sentAt = demoMessage.sentAt
