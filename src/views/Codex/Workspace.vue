@@ -1025,6 +1025,14 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 	width: min(100%, 840px);
 	align-self: center;
 	padding: 16px 8px 8px;
+
+	:deep(.q-message-text--sent) {
+		background-color: #b0c4d3;
+
+		&:last-child::before {
+			border-bottom-color: #b0c4d3;
+		}
+	}
 }
 
 .codex-workspace__empty {
