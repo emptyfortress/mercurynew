@@ -8,6 +8,7 @@ const props = defineProps<{
 	iconOnly?: boolean
 	insidePanel?: boolean
 	contextPicker?: boolean
+	allowContextChange?: boolean
 	context?: Artifact | null
 }>()
 const emit = defineEmits<{ open: [artifact: Artifact]; clear: [] }>()
@@ -20,7 +21,7 @@ const buttonIcon = computed(() => {
 </script>
 
 <template lang="pug">
-q-chip.q-ma-none(
+q-chip.codex-artifacts-context-chip.q-ma-none(
 	v-if='contextPicker && context'
 	dense color='blue-1' text-color='primary' removable
 	:icon='context.icon'
@@ -30,14 +31,14 @@ q-chip.q-ma-none(
 	@remove='emit("clear")'
 )
 q-btn(
-	v-else=''
+	v-if='!contextPicker || !context || allowContextChange'
 	flat no-caps color='primary'
 	:icon='buttonIcon'
 	:label='contextPicker || iconOnly ? undefined : buttonLabel'
 	:title='insidePanel ? "Открыть результат" : buttonLabel'
 	:dense='insidePanel || contextPicker'
 	:size='contextPicker ? "sm" : undefined'
-	:round='insidePanel'
+	:round='insidePanel || (contextPicker && iconOnly)'
 	aria-haspopup='menu'
 )
 	template(v-if='contextPicker')
@@ -45,7 +46,7 @@ q-btn(
 			IconautScanText
 		span.block(v-if='!iconOnly') {{ buttonLabel }}
 	q-menu(
-		auto-close
+		auto-close separate-close-popup
 		:anchor='contextPicker ? "top left" : undefined'
 		:self='contextPicker ? "bottom left" : undefined'
 	)
@@ -78,6 +79,10 @@ q-btn(
 </template>
 
 <style scoped lang="scss">
+.codex-artifacts-context-chip {
+	min-width: 0;
+}
+
 .codex-artifacts-menu {
 	min-width: 16rem;
 }

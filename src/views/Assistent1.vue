@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useStorage } from '@vueuse/core'
 import { useRoute, useRouter } from 'vue-router'
 import AssistantChat from '@/components/AssistantChat.vue'
+import AssistantChatFab from '@/components/AssistantChatFab.vue'
 import AssistantDataset from '@/components/AssistantDataset.vue'
 import AssistantProcessDiagram from '@/components/AssistantProcessDiagram.vue'
 import AssistantProcessForms from '@/components/AssistantProcessForms.vue'
@@ -10,7 +11,6 @@ import AssistantTests from '@/components/AssistantTests.vue'
 import PromptDesigner from '@/components/PromptDesigner.vue'
 import LucideListOrdered from '@/components/icons/LucideListOrdered.vue'
 import MdiApplicationBracesOutline from '@/components/icons/MdiApplicationBracesOutline.vue'
-import RiChatAi4Line from '@/components/icons/RiChatAi4Line.vue'
 import { GENERATION_STATUS } from '@/constants/appPublicationStatuses'
 import { BUSINESS_TRIP_CHAT } from '@/constants/assistantChat'
 import { useApps } from '@/stores/apps'
@@ -212,26 +212,12 @@ q-page.column.no-wrap(padding :style-fn='assistantPageStyle')
 				AssistantDataset.q-mb-lg(@dataset-ready='planProgress.dataset = $event')
 				AssistantTests(@run-completed='planProgress.tests = true')
 			q-tab-panel.q-px-none(name='publication')
-	q-page-sticky(
+	AssistantChatFab(
 		v-if="activeTab === 'process-diagram' || activeTab === 'forms'"
-		position='bottom-right'
-		:offset='[24, 24]'
+		v-model:open='chatMenuOpen'
+		v-model:messages='chatMessages'
+		v-model:draft='chatDraft'
 	)
-		q-btn(
-			fab round color='primary' title='ИИ-чат' aria-haspopup='dialog'
-			:aria-expanded='chatMenuOpen'
-		)
-			q-icon(aria-hidden='true')
-				RiChatAi4Line
-			q-menu(
-				v-model='chatMenuOpen'
-				anchor='top right' self='bottom right' :offset='[0, 12]'
-				role='dialog' aria-labelledby='assistant-chat-menu-title'
-			)
-				.assistant-chat-menu.column.no-wrap
-					h3#assistant-chat-menu-title.text-subtitle1.text-weight-medium.q-ma-none.q-pa-md.col-auto
-						| ИИ-чат
-					AssistantChat.col(compact v-model:messages='chatMessages' v-model:draft='chatDraft')
 	q-dialog(
 		v-model='generationDialogOpen'
 		backdrop-filter='blur(4px) saturate(150%)'
@@ -351,11 +337,6 @@ q-page.column.no-wrap(padding :style-fn='assistantPageStyle')
 
 .assistant-tabs {
 	border-bottom: 1px solid var(--my-border-color);
-}
-
-.assistant-chat-menu {
-	width: min(24rem, calc(100vw - 32px));
-	height: min(25rem, calc(100dvh - 7rem));
 }
 
 .assistant-plan {

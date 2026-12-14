@@ -3,6 +3,7 @@ import { computed, ref, watch, type ComponentPublicInstance } from 'vue'
 import { useEventListener, useStorage } from '@vueuse/core'
 import { uid, useQuasar, type TouchPanValue } from 'quasar'
 import AssistantChat from '@/components/AssistantChat.vue'
+import AssistantChatFab from '@/components/AssistantChatFab.vue'
 import CooliconsChatPlus from '@/components/icons/CooliconsChatPlus.vue'
 import EpAvatar from '@/components/icons/EpAvatar.vue'
 import KeylineIconsBotSharp from '@/components/icons/KeylineIconsBotSharp.vue'
@@ -14,8 +15,10 @@ import ArtifactContent from './ArtifactContent.vue'
 import { diagramArtifact, formsArtifact, type Artifact, type ArtifactId } from './Artifacts'
 import ArtifactsMenu from './ArtifactsMenu.vue'
 import ArtifactsPanel from './ArtifactsPanel.vue'
+import { BUSINESS_TRIP_PARTICIPANTS, type ProcessParticipant } from './BusinessTripPlan'
 import ChatListItem from './ChatListItem.vue'
 import DebugWorkspace from './DebugWorkspace.vue'
+import ProcessParticipants from './ProcessParticipants.vue'
 
 interface IApplication {
 	id: string
@@ -28,6 +31,7 @@ interface IApplication {
 	updatedAt?: number
 	status?: number
 	version?: string
+	processParticipants?: ProcessParticipant[]
 }
 
 interface IDebugSession {
@@ -222,6 +226,14 @@ const activeApplication = computed(() => {
 	return workspace.value.applications.find(({ id }) => id === applicationId)
 		?? orderedApplications.value[0]
 })
+const processParticipants = computed({
+	get: () => activeApplication.value?.processParticipants ?? (
+		activeApplication.value?.id === demoApplication.id ? BUSINESS_TRIP_PARTICIPANTS : []
+	),
+	set: (participants) => {
+		if (activeApplication.value) activeApplication.value.processParticipants = participants
+	},
+})
 const applicationProperties = computed(() => {
 	const application = activeApplication.value
 	if (!application) return []
@@ -327,7 +339,12 @@ const resizeArtifacts: NonNullable<TouchPanValue> = ({ isFirst, offset }) => {
 }
 
 function toggleChat() {
-	artifactsMode.value = chatCollapsed.value ? 'drawer' : 'expanded'
+	const expand = !chatCollapsed.value
+	if (expand) {
+		navigationOpen.value = false
+		contextOverride.value = undefined
+	}
+	artifactsMode.value = expand ? 'expanded' : 'drawer'
 }
 
 function openArtifact(artifact: Artifact) {
@@ -344,7 +361,7 @@ function openStageForm(stage: Stage) {
 }
 
 function selectQuestionContext(artifact: Artifact) {
-	if (artifactsVisible.value) {
+	if (artifactsVisible.value && !chatCollapsed.value) {
 		openArtifact(artifact)
 		contextOverride.value = undefined
 		return
@@ -781,6 +798,23 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 						icon='mdi-plus' label='Создать приложение'
 						@click='showNameDialog("createApplication")'
 					)
+		AssistantChatFab(
+			v-if='chatCollapsed && artifactsVisible && activeChat'
+			:key='activeArtifact'
+			:messages='activeChat.messages'
+			:context-id='questionContext?.id'
+			v-model:draft='activeChat.draft'
+			@update:messages='updateMessages(activeChat, $event)'
+		)
+			template(v-slot:composer-context='')
+				.row.items-center.no-wrap.q-gutter-x-xs
+					ArtifactsMenu(
+						context-picker allow-context-change
+						:icon-only='!!questionContext'
+						:context='questionContext'
+						@open='selectQuestionContext'
+						@clear='contextOverride = null'
+					)
 	q-dialog(
 		v-model='nameDialogOpen'
 		backdrop-filter='blur(4px) saturate(150%)'
@@ -861,6 +895,12 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 				)
 			template(v-slot:forms='')
 				ArtifactContent(artifact-id='forms' v-model:selected-stage='formStage')
+			template(v-slot:participants='{ artifactId }')
+				ProcessParticipants(
+					v-if='artifactsVisible && activeArtifact === artifactId'
+					v-model='processParticipants'
+					:show-role-rules='artifactId === "roles"'
+				)
 			template(v-slot:menu='')
 				ArtifactsMenu(icon-only inside-panel @open='openArtifact')
 			template(v-slot:navigation='')

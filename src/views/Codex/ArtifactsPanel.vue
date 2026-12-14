@@ -25,8 +25,8 @@ aside.codex-artifacts.fit.column.no-wrap(
 		slot(name='menu')
 		q-btn(
 			flat round dense color='primary'
-			:icon='expanded ? "mdi-message-text-outline" : "mdi-arrow-expand-horizontal"'
-			:title='expanded ? "Показать чат" : "Развернуть результаты и скрыть чат"'
+			:icon='expanded ? "mdi-arrow-collapse-horizontal" : "mdi-arrow-expand-horizontal"'
+			:title='expanded ? "Показать чат" : "Развернуть результаты на всю ширину"'
 			@click='emit("toggleChat")'
 		)
 		q-btn(
@@ -62,6 +62,8 @@ aside.codex-artifacts.fit.column.no-wrap(
 		q-tab-panel.q-pa-none(v-for='tab in tabs' :key='tab.id' :name='tab.id')
 			slot(:name='tab.id')
 				ArtifactContent(:artifact-id='tab.id' @request-debug='emit("requestDebug")')
+					template(v-slot:participants='')
+						slot(name='participants' :artifact-id='tab.id')
 </template>
 
 <style scoped lang="scss">

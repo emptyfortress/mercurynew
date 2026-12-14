@@ -2,7 +2,6 @@
 import { computed } from 'vue'
 import AssistantProcessDiagram from '@/components/AssistantProcessDiagram.vue'
 import {
-	ROLES,
 	TITLES,
 	TripForm,
 	createTrial,
@@ -10,7 +9,7 @@ import {
 	type Stage,
 } from '@/views/Assistent3'
 import type { ArtifactId } from './Artifacts'
-import { BUSINESS_TRIP_PLAN as plan, BUSINESS_TRIP_ROLES } from './BusinessTripPlan'
+import { BUSINESS_TRIP_PLAN as plan } from './BusinessTripPlan'
 
 defineProps<{ artifactId: ArtifactId }>()
 const emit = defineEmits<{ requestDebug: [] }>()
@@ -22,8 +21,6 @@ const artifactTypes = [
 	{ label: 'TODO', icon: 'mdi-format-list-checks' },
 ]
 const stages = getStages(plan)
-const participants = [...new Set(stages.map((stage) => plan.stages[stage].role))]
-
 const stageOptions = stages.map((value) => ({ value, label: TITLES[value] }))
 const trial = computed(() => {
 	const sample = createTrial()
@@ -37,6 +34,7 @@ const trial = computed(() => {
 
 <template lang="pug">
 .codex-artifacts__content.q-pa-md
+	slot(v-if='artifactId === "specification" || artifactId === "roles"' name='participants')
 	.codex-artifacts__tiles(v-if='artifactId === "create"')
 		q-card.codex-artifacts__tile(v-for='type in artifactTypes' :key='type.label')
 			q-card-section.column.items-start.q-gutter-y-sm
@@ -69,10 +67,6 @@ const trial = computed(() => {
 		v-else-if='artifactId === "diagram"'
 		preview
 	)
-	dl.codex-artifacts__definitions(v-else-if='artifactId === "roles"')
-		template(v-for='role in participants' :key='role')
-			dt {{ ROLES[role] }}
-			dd {{ BUSINESS_TRIP_ROLES[role] }}
 	section(v-else-if='artifactId === "forms"')
 		q-select.q-mb-md(
 			v-model='selectedStage'
@@ -134,20 +128,6 @@ const trial = computed(() => {
 	gap: 8px;
 	margin: 8px 0 16px;
 	padding-inline-start: 24px;
-}
-
-.codex-artifacts__definitions {
-	display: grid;
-	gap: 4px;
-	margin: 0;
-}
-
-.codex-artifacts__definitions dt {
-	font-weight: 600;
-}
-
-.codex-artifacts__definitions dd {
-	margin: 0 0 12px;
 }
 
 .codex-artifacts__content :deep(.trip-heading) {
