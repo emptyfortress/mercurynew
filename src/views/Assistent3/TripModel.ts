@@ -21,6 +21,12 @@ export const TITLES: Record<Position, string> = {
 	expenses: 'Проверка расходов',
 	done: 'Завершение',
 }
+export const TASK_TITLES: Record<Stage, string> = {
+	submit: 'Подготовить заявку',
+	review: 'Согласовать поездку',
+	revise: 'Исправить заявку',
+	expenses: 'Проверить расходы',
+}
 export const ACCESS: Record<Access, string> = {
 	hidden: 'Скрыто',
 	read: 'Для чтения',

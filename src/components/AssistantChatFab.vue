@@ -4,7 +4,7 @@ import AssistantChat from '@/components/AssistantChat.vue'
 import RiChatAi4Line from '@/components/icons/RiChatAi4Line.vue'
 import type { AssistantChatMessage } from '@/types/assistantChat'
 
-defineProps<{ contextId?: string }>()
+defineProps<{ contextIds?: readonly string[] }>()
 const open = defineModel<boolean>('open', { default: false })
 const messages = defineModel<AssistantChatMessage[]>('messages', { required: true })
 const draft = defineModel<string>('draft', { required: true })
@@ -31,7 +31,7 @@ q-page-sticky.z-fab(position='bottom-right' :offset='[24, 24]')
 					compact
 					v-model:messages='messages'
 					v-model:draft='draft'
-					:context-id='contextId'
+					:context-ids='contextIds'
 				)
 					template(v-if='$slots["composer-context"]' v-slot:composer-context='')
 						slot(name='composer-context')

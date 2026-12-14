@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ROLES, TITLES, getTransitions, type IPlan, type ITransition, type ITrial, type Role, type Stage } from './TripModel'
+import {
+	ROLES,
+	TASK_TITLES,
+	TITLES,
+	getTransitions,
+	type IPlan,
+	type ITransition,
+	type ITrial,
+	type Role,
+	type Stage,
+} from './TripModel'
 
 const props = defineProps<{
 	plan: IPlan; stage: Stage; role: Role; trial: ITrial; interactive?: boolean; task?: boolean
@@ -14,10 +24,6 @@ const fields = computed(() => props.plan.fields.filter(field =>
 	(props.plan.expenses || field.id !== 'actual') &&
 	['read', 'write'].includes(setting.value.access[field.id])
 ))
-const taskTitles = {
-	submit: 'Подготовить заявку', review: 'Согласовать поездку',
-	revise: 'Исправить заявку', expenses: 'Проверить расходы',
-}
 </script>
 
 <template lang="pug">
@@ -29,7 +35,7 @@ article.role-form
 				size='18px'
 			)
 			span {{ task && owner ? 'Задание' : 'Документ' }} · {{ ROLES[role] }}
-		h3.trip-heading {{ task && owner ? taskTitles[stage] : 'Заявка на командировку' }}
+	h3.trip-heading {{ task && owner ? TASK_TITLES[stage] : 'Заявка на командировку' }}
 		.small {{ TITLES[stage] }} · {{ trial.values.city || 'Место поездки ещё не указано' }}
 	.form-body
 		p(v-if='task && !owner') На этом этапе задание выполняет {{ ROLES[setting.role].toLowerCase() }}. Вам доступна заявка для просмотра.

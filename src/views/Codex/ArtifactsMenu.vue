@@ -2,16 +2,22 @@
 import { computed } from 'vue'
 import IconautScanText from '@/components/icons/IconautScanText.vue'
 import IconParkOutlinePlay from '@/components/icons/IconParkOutlinePlay.vue'
-import { artifactGroups, contextArtifactGroups, createArtifactTab, type Artifact } from './Artifacts'
+import {
+	artifactGroups,
+	contextArtifactGroups,
+	createArtifactTab,
+	type Artifact,
+	type ChatContext,
+} from './Artifacts'
 
 const props = defineProps<{
 	iconOnly?: boolean
 	insidePanel?: boolean
 	contextPicker?: boolean
 	allowContextChange?: boolean
-	context?: Artifact | null
+	contexts?: readonly ChatContext[]
 }>()
-const emit = defineEmits<{ open: [artifact: Artifact]; clear: [] }>()
+const emit = defineEmits<{ open: [artifact: Artifact]; clear: [id: string] }>()
 const menuGroups = computed(() => props.contextPicker ? contextArtifactGroups : artifactGroups)
 const buttonLabel = computed(() => props.contextPicker ? 'Задать контекст' : 'Результаты')
 const buttonIcon = computed(() => {
@@ -21,17 +27,19 @@ const buttonIcon = computed(() => {
 </script>
 
 <template lang="pug">
-q-chip.codex-artifacts-context-chip.q-ma-none(
-	v-if='contextPicker && context'
-	dense color='blue-1' text-color='primary' removable
-	:icon='context.icon'
-	:label='context.label'
-	:title='context.label'
-	remove-aria-label='Очистить контекст'
-	@remove='emit("clear")'
-)
+.codex-artifacts-contexts(v-if='contextPicker && contexts?.length')
+	q-chip.codex-artifacts-context-chip.q-ma-none(
+		v-for='context in contexts'
+		:key='context.id'
+		dense color='blue-1' text-color='primary' removable
+		:icon='context.icon'
+		:label='context.label'
+		:title='context.label'
+		:remove-aria-label='"Убрать контекст «" + context.label + "»"'
+		@remove='emit("clear", context.id)'
+	)
 q-btn(
-	v-if='!contextPicker || !context || allowContextChange'
+	v-if='!contextPicker || !contexts?.length || allowContextChange'
 	flat no-caps color='primary'
 	:icon='buttonIcon'
 	:label='contextPicker || iconOnly ? undefined : buttonLabel'
@@ -79,6 +87,13 @@ q-btn(
 </template>
 
 <style scoped lang="scss">
+.codex-artifacts-contexts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	min-width: 0;
+}
+
 .codex-artifacts-context-chip {
 	min-width: 0;
 }

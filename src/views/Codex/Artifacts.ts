@@ -1,3 +1,9 @@
+export interface ChatContext {
+	id: string
+	label: string
+	icon: string
+}
+
 export const debugArtifact = {
 	id: 'debug',
 	label: 'Отладка',

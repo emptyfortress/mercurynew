@@ -7,6 +7,7 @@ import MdiPencilOutline from '@/components/icons/MdiPencilOutline.vue'
 import RoleRulesOptions from '@/components/RoleRulesOptions.vue'
 import {
 	ROLES,
+	TASK_TITLES,
 	TITLES,
 	TripForm,
 	advanceTrial,
@@ -20,6 +21,7 @@ import {
 	type Role,
 	type Stage,
 } from '@/views/Assistent3'
+import { formsArtifact, type ChatContext } from './Artifacts'
 import {
 	BUSINESS_TRIP_ASSIGNEES,
 	BUSINESS_TRIP_PLAN as plan,
@@ -45,7 +47,11 @@ const stagesByNode = new Map(
 const trial = defineModel<ITrial>('trial')
 const issues = defineModel<IIssue[]>('issues')
 const roleRules = defineModel<Partial<Record<Role, string>>>('roleRules')
-const emit = defineEmits<{ editDiagram: []; editForm: [stage: Stage] }>()
+const emit = defineEmits<{
+	editDiagram: []
+	editForm: [stage: Stage]
+	inspectionContext: [context: ChatContext | undefined]
+}>()
 const DIALOG_MARGIN = 24
 const NODE_GAP = 32
 const diagram = ref<InstanceType<typeof AssistantProcessDiagram>>()
@@ -83,6 +89,23 @@ const dialogTitle = computed(() => {
 	if (selectedStage.value === 'done') return 'Итоги пробной заявки'
 	return TITLES[selectedStage.value]
 })
+const inspectionContext = computed<ChatContext | undefined>(() => {
+	if (!dialogOpen.value) return
+
+	const role = inspectedRole.value
+	if (role) return { id: `roles:${role}`, label: dialogTitle.value, icon: 'mdi-account-outline' }
+
+	const stage = selectedStage.value
+	if (stage === 'done') return
+
+	return {
+		id: `forms:${stage}`,
+		label: `Форма «${TASK_TITLES[stage]}»`,
+		icon: formsArtifact.icon,
+	}
+})
+watch(inspectionContext, (context) => emit('inspectionContext', context))
+
 const preview = createTrial()
 
 function placeDialog() {

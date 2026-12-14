@@ -1,6 +1,7 @@
 export { default as TripForm } from './TripForm.vue'
 export {
 	ROLES,
+	TASK_TITLES,
 	TITLES,
 	advanceTrial,
 	checkPlan,

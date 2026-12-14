@@ -15,7 +15,7 @@ const props = defineProps<{
 	compact?: boolean
 	autofocus?: boolean
 	placeholder?: string
-	contextId?: string
+	contextIds?: readonly string[]
 	suggestions?: readonly string[]
 }>()
 const messages = defineModel<AssistantChatMessage[]>('messages', { required: true })
@@ -50,7 +50,11 @@ async function sendMessage() {
 	if (!text) return
 
 	const message: AssistantChatMessage = { id: uid(), role: 'user', text, sentAt: Date.now() }
-	if (props.contextId) message.contextId = props.contextId
+	if (props.contextIds?.length === 1) {
+		message.contextId = props.contextIds[0]
+	} else if (props.contextIds?.length) {
+		message.contextIds = [...props.contextIds]
+	}
 	messages.value = [...messages.value, message]
 	draft.value = ''
 	await nextTick()

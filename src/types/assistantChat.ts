@@ -4,4 +4,5 @@ export type AssistantChatMessage = {
 	text: string
 	sentAt?: number
 	contextId?: string
+	contextIds?: string[]
 }

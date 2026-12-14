@@ -12,7 +12,14 @@ import { BUSINESS_TRIP_CHAT } from '@/constants/assistantChat'
 import type { AssistantChatMessage } from '@/types/assistantChat'
 import { createTrial, type IIssue, type ITrial, type Role, type Stage } from '@/views/Assistent3'
 import ArtifactContent from './ArtifactContent.vue'
-import { diagramArtifact, formsArtifact, type Artifact, type ArtifactId } from './Artifacts'
+import {
+	debugArtifact,
+	diagramArtifact,
+	formsArtifact,
+	type Artifact,
+	type ArtifactId,
+	type ChatContext,
+} from './Artifacts'
 import ArtifactsMenu from './ArtifactsMenu.vue'
 import ArtifactsPanel from './ArtifactsPanel.vue'
 import { BUSINESS_TRIP_PARTICIPANTS, type ProcessParticipant } from './BusinessTripPlan'
@@ -270,14 +277,21 @@ const activeChat = computed(() =>
 const artifactsVisible = computed(() =>
 	hasArtifacts.value && artifactsMode.value !== 'closed'
 )
-const contextOverride = ref<Artifact | null>()
-const questionContext = computed(() => {
-	if (!hasArtifacts.value) return
+const contextOverride = ref<ChatContext[]>()
+const debugInspectionContext = ref<ChatContext>()
+const debugDiagramContext = { ...diagramArtifact, label: 'Диаграмма' }
+const questionContexts = computed<ChatContext[]>(() => {
+	if (!hasArtifacts.value) return []
 	if (contextOverride.value !== undefined) return contextOverride.value
-	if (artifactsVisible.value) {
-		return openedArtifacts.value.find(({ id }) => id === activeArtifact.value)
+	if (!artifactsVisible.value) return []
+
+	if (activeArtifact.value === debugArtifact.id) {
+		return [debugArtifact, debugInspectionContext.value ?? debugDiagramContext]
 	}
+	const artifact = openedArtifacts.value.find(({ id }) => id === activeArtifact.value)
+	return artifact ? [artifact] : []
 })
+const questionContextIds = computed(() => questionContexts.value.map(({ id }) => id))
 const selectedApplicationId = computed(() =>
 	activeChat.value ? null : activeApplication.value?.id
 )
@@ -287,6 +301,9 @@ watch(() => activeApplication.value?.id, () => {
 })
 watch([activeArtifact, artifactsVisible, () => activeChat.value?.id], () => {
 	contextOverride.value = undefined
+	if (activeArtifact.value !== debugArtifact.id || !artifactsVisible.value) {
+		debugInspectionContext.value = undefined
+	}
 })
 watch(selectedApplicationId, () => saveApplicationEdit())
 
@@ -366,7 +383,16 @@ function selectQuestionContext(artifact: Artifact) {
 		contextOverride.value = undefined
 		return
 	}
-	contextOverride.value = artifact
+	contextOverride.value = [artifact]
+}
+
+function clearQuestionContext(id: string) {
+	contextOverride.value = questionContexts.value.filter((context) => context.id !== id)
+}
+
+function setDebugInspectionContext(context?: ChatContext) {
+	debugInspectionContext.value = context
+	contextOverride.value = undefined
 }
 
 function closeArtifact(id: ArtifactId) {
@@ -734,7 +760,7 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 					v-if='activeChat'
 					:key='activeChat.id'
 					:messages='activeChat.messages'
-					:context-id='questionContext?.id'
+					:context-ids='questionContextIds'
 					:autofocus='activeChat.id === focusChatId'
 					placeholder='Ваш запрос агенту'
 					:suggestions='chatSuggestions'
@@ -744,9 +770,9 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 					template(v-if='hasArtifacts' v-slot:composer-context='')
 						ArtifactsMenu(
 							context-picker
-							:context='questionContext'
+							:contexts='questionContexts'
 							@open='selectQuestionContext'
-							@clear='contextOverride = null'
+							@clear='clearQuestionContext'
 						)
 					template(v-slot:assistant-icon='')
 						q-icon(size='16px' aria-hidden='true')
@@ -802,7 +828,7 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 			v-if='chatCollapsed && artifactsVisible && activeChat'
 			:key='activeArtifact'
 			:messages='activeChat.messages'
-			:context-id='questionContext?.id'
+			:context-ids='questionContextIds'
 			v-model:draft='activeChat.draft'
 			@update:messages='updateMessages(activeChat, $event)'
 		)
@@ -810,10 +836,10 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 				.row.items-center.no-wrap.q-gutter-x-xs
 					ArtifactsMenu(
 						context-picker allow-context-change
-						:icon-only='!!questionContext'
-						:context='questionContext'
+						:icon-only='questionContexts.length > 0'
+						:contexts='questionContexts'
 						@open='selectQuestionContext'
-						@clear='contextOverride = null'
+						@clear='clearQuestionContext'
 					)
 	q-dialog(
 		v-model='nameDialogOpen'
@@ -892,6 +918,7 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 					v-model:role-rules='debugSession.roleRules'
 					@edit-diagram='openArtifact(diagramArtifact)'
 					@edit-form='openStageForm'
+					@inspection-context='setDebugInspectionContext'
 				)
 			template(v-slot:forms='')
 				ArtifactContent(artifact-id='forms' v-model:selected-stage='formStage')
