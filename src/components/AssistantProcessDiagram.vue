@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useId, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import {
 	Handle,
 	MarkerType,
@@ -13,6 +13,8 @@ import type { Edge, Node } from '@vue-flow/core'
 import { Background, Controls, PanelPosition } from '@vue-flow/additional-components'
 
 const props = defineProps<{
+	horizontal?: boolean
+	showDocumentStates?: boolean
 	selectStages?: boolean
 	preview?: boolean
 	inspect?: boolean
@@ -26,9 +28,14 @@ const emit = defineEmits<{
 }>()
 const flowId = useId()
 const titleId = flowId + '-process-title'
-const { getSelectedNodes } = useVueFlow(flowId)
+const { fitView, getSelectedNodes } = useVueFlow(flowId)
 const canvas = ref<HTMLElement>()
 const focusedStage = computed(() => props.focusStage ? props.highlightedNode : undefined)
+const documentStates = computed(() => props.horizontal && props.inspect && props.showDocumentStates)
+const canvasClasses = computed(() => ({
+	'assistant-process__canvas_focused': focusedStage.value,
+	'assistant-process__canvas_states': documentStates.value,
+}))
 
 function getNodeRect(id: string) {
 	const bounds = canvas.value?.getBoundingClientRect()
@@ -57,14 +64,17 @@ const participants = {
 	manager: 'Руководитель',
 	accounting: 'Бухгалтер',
 }
-const laneWidth = 196
+const laneWidth = props.horizontal ? 990 : 196
+const laneHeight = props.horizontal ? 132 : 396
 const stageWidth = 172
 const lanes = Object.entries(participants).map<Node>(([id, label], index) => ({
 	id: 'lane-' + id,
 	type: 'lane',
-	position: { x: index * (laneWidth - 1), y: 0 },
+	position: props.horizontal
+		? { x: 0, y: index * (laneHeight - 1) }
+		: { x: index * (laneWidth - 1), y: 0 },
 	width: laneWidth,
-	height: 396,
+	height: laneHeight,
 	data: { label },
 	draggable: false,
 	selectable: false,
@@ -76,33 +86,37 @@ function createStage(
 	label: string,
 	participant: keyof typeof participants,
 	y: number,
+	horizontalX: number,
 	type = 'default'
 ): Node {
 	return {
 		id,
 		type,
-		position: { x: (laneWidth - stageWidth) / 2, y },
+		position: props.horizontal
+			? { x: horizontalX, y: 45 }
+			: { x: (laneWidth - stageWidth) / 2, y },
 		parentNode: 'lane-' + participant,
-		extent: { range: 'parent', padding: [48, 8, 8] },
+		extent: { range: 'parent', padding: props.horizontal ? [8, 8, 8, 140] : [48, 8, 8] },
 		width: stageWidth,
 		zIndex: 2,
 		class: 'assistant-process__stage',
 		data: { label },
-		sourcePosition: Position.Bottom,
-		targetPosition: Position.Top,
+		sourcePosition: props.horizontal ? Position.Right : Position.Bottom,
+		targetPosition: props.horizontal ? Position.Left : Position.Top,
 	}
 }
 
 const nodes = ref<Node[]>([
 	...lanes,
-	createStage('request', 'Подать заявку', 'employee', 62, 'input'),
-	createStage('manager', 'Согласовать заявку', 'manager', 145),
-	createStage('accounting', 'Проверить расходы', 'accounting', 228),
+	createStage('request', 'Подать заявку', 'employee', 62, 148, 'input'),
+	createStage('manager', 'Согласовать заявку', 'manager', 145, 360),
+	createStage('accounting', 'Проверить расходы', 'accounting', 228, 575),
 	{
-		...createStage('revision', 'Доработать заявку', 'employee', 228),
+		...createStage('revision', 'Доработать заявку', 'employee', 228, 575),
 		sourcePosition: Position.Left,
+		targetPosition: props.horizontal ? Position.Bottom : Position.Top,
 	},
-	createStage('approved', 'Заявка согласована', 'employee', 324, 'output'),
+	createStage('approved', 'Заявка согласована', 'employee', 324, 799, 'output'),
 ].map((node): Node => {
 	if (!props.inspect) return node
 
@@ -125,6 +139,35 @@ const nodes = ref<Node[]>([
 		},
 	}
 }))
+
+const documents = [
+	{ id: 'in-review', label: 'На согласовании', color: '#1755a5', x: 254, y: -64 },
+	{ id: 'in-revision', label: 'На доработке', color: '#92400e', x: 526, y: 105 },
+	{ id: 'is-approved', label: 'Согласована', color: '#07664a', x: 815, y: -64 },
+].map<Node>(({ id, label, color, x, y }) => ({
+	id,
+	type: 'document',
+	position: { x, y },
+	width: 140,
+	height: 36,
+	zIndex: 2,
+	draggable: false,
+	selectable: false,
+	focusable: false,
+	data: { label, color },
+}))
+
+watch(documentStates, async (visible, wasVisible) => {
+	if (!visible && !wasVisible) return
+
+	nodes.value = visible
+		? [...nodes.value, ...documents]
+		: nodes.value.filter(({ type }) => type !== 'document')
+	if (!visible) {
+		await nextTick()
+		if (!documentStates.value) void fitView()
+	}
+}, { immediate: true })
 
 const processEdges = [
 	{ id: 'request-manager', source: 'request', target: 'manager' },
@@ -166,23 +209,45 @@ const defaultEdgeOptions = {
 	zIndex: 1,
 	selectable: false,
 }
+
+const documentEdges = [
+	{ source: 'request', sourceHandle: 'document', target: 'in-review', targetHandle: 'left' },
+	{ source: 'in-review', sourceHandle: 'right', target: 'manager', targetHandle: 'document-in' },
+	{ source: 'manager', sourceHandle: 'document', target: 'in-revision', targetHandle: 'left' },
+	{ source: 'in-revision', sourceHandle: 'top', target: 'revision', targetHandle: 'document-in' },
+	{ source: 'approved', sourceHandle: 'document', target: 'is-approved', targetHandle: 'bottom' },
+].map<Edge>((edge) => ({
+	...edge,
+	id: `${edge.source}-${edge.target}`,
+	type: 'smoothstep',
+	pathOptions: { offset: 8 },
+	focusable: false,
+	markerEnd: { type: MarkerType.Arrow, color: 'var(--dark2)' },
+	style: {
+		stroke: 'var(--dark2)',
+		strokeWidth: 2,
+		strokeDasharray: '1 5',
+		strokeLinecap: 'round',
+	},
+}))
+const visibleEdges = computed(() => documentStates.value ? [...edges, ...documentEdges] : edges)
 </script>
 
 <template lang="pug">
 section(
-	:class='{ "assistant-process_selectable": selectStages }'
+	:class='{ "assistant-process_selectable": selectStages, "assistant-process_horizontal": horizontal }'
 	:aria-labelledby='titleId'
 )
 	h3.text-h6.q-mt-none.q-mb-sm(:id='titleId')
 		| {{ selectStages ? 'Схема процесса' : 'Согласование командировки' }}
 	.assistant-process__canvas(
 		ref='canvas'
-		:class='{ "assistant-process__canvas_focused": focusedStage }'
+		:class='canvasClasses'
 	)
 		VueFlow(
 			:id='flowId'
 			v-model:nodes='nodes'
-			:edges='edges'
+			:edges='visibleEdges'
 			:default-edge-options='defaultEdgeOptions'
 			fit-view-on-init
 			:min-zoom='0.2'
@@ -197,16 +262,50 @@ section(
 			:delete-key-code='null'
 			:zoom-on-scroll='false'
 			:prevent-scrolling='false'
-			@node-click='props.inspect && emit("inspectNode", $event.node.id)'
+			@nodes-initialized='documentStates && fitView()'
+			@node-click='inspect && $event.node.type !== "document" && emit("inspectNode", $event.node.id)'
 		)
 			template(v-slot:node-lane='{ data }')
 				.assistant-process__lane
 					.assistant-process__lane-title {{ data.label }}
-			template(v-slot:node-default='{ id, data, sourcePosition }')
-				Handle(type='target' :position='Position.Top')
-				Handle(v-if="id === 'manager'" id='resubmit' type='target' :position='Position.Left')
+			template(v-if='inspect && horizontal' v-slot:node-input='{ data, sourcePosition }')
+				div {{ data.label }}
+				Handle(type='source' :position='sourcePosition ?? Position.Right')
+				Handle.assistant-process__data-handle(id='document' type='source' :position='Position.Top')
+			template(v-if='inspect && horizontal' v-slot:node-output='{ data, targetPosition }')
+				Handle(type='target' :position='targetPosition ?? Position.Left')
+				div {{ data.label }}
+				Handle.assistant-process__data-handle(id='document' type='source' :position='Position.Top')
+			template(v-slot:node-default='{ id, data, sourcePosition, targetPosition }')
+				Handle(type='target' :position='targetPosition ?? Position.Top')
+				Handle(
+					v-if="id === 'manager'"
+					id='resubmit' type='target'
+					:position='horizontal ? Position.Top : Position.Left'
+				)
 				div {{ data.label }}
 				Handle(type='source' :position='sourcePosition ?? Position.Bottom')
+				template(v-if='inspect && horizontal && id === "manager"')
+					Handle.assistant-process__data-handle(
+						id='document-in' type='target' :position='Position.Top' style='left: 30%'
+					)
+					Handle.assistant-process__data-handle(
+						id='document' type='source' :position='Position.Top' style='left: 82%'
+					)
+				Handle.assistant-process__data-handle(
+					v-if='inspect && horizontal && id === "revision"'
+					id='document-in' type='target' :position='Position.Bottom' style='left: 12%'
+				)
+			template(v-slot:node-document='{ data }')
+				.assistant-process__document(:style='{ color: data.color }')
+					Handle.assistant-process__data-handle(id='left' type='target' :position='Position.Left')
+					Handle.assistant-process__data-handle(id='bottom' type='target' :position='Position.Bottom')
+					Handle.assistant-process__data-handle(id='right' type='source' :position='Position.Right')
+					Handle.assistant-process__data-handle(id='top' type='source' :position='Position.Top')
+					q-icon(name='mdi-file-outline' size='26px' aria-hidden='true')
+					div
+						div Заявка
+						strong [{{ data.label }}]
 			template(v-if='inspect' #edge-smoothstep='edge')
 				SmoothStepEdge(v-bind='edge')
 				path.assistant-process__edge-pulse(
@@ -256,6 +355,32 @@ section(
 	text-align: center;
 }
 
+.assistant-process_horizontal .assistant-process__lane-title {
+	display: grid;
+	place-items: center;
+	width: 132px;
+	height: 100%;
+	border-right: 1px solid var(--my-border-color);
+	border-bottom: 0;
+}
+
+.assistant-process__document {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	width: 100%;
+	height: 100%;
+	padding: 0 4px;
+	border-radius: 4px;
+	background: white;
+	font-size: 0.75rem;
+	line-height: 1.15;
+}
+
+.assistant-process__data-handle {
+	opacity: 0;
+}
+
 .assistant-process__canvas :deep(.assistant-process__stage) {
 	border-color: var(--my-border-color);
 	color: var(--dark2);
@@ -286,6 +411,11 @@ section(
 .assistant-process__canvas :deep(.assistant-process__stage),
 .assistant-process__canvas :deep(.vue-flow__edge) {
 	transition: opacity 180ms ease-out, filter 180ms ease-out;
+}
+
+.assistant-process__canvas_states .assistant-process__lane,
+.assistant-process__canvas_states :deep(.assistant-process__stage) {
+	opacity: 0.45;
 }
 
 .assistant-process__canvas :deep(.assistant-process__dimmed) {

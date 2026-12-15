@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 import type { TouchPanValue } from 'quasar'
 import AssistantProcessDiagram from '@/components/AssistantProcessDiagram.vue'
+import IconovenTransfer from '@/components/icons/IconovenTransfer.vue'
 import MdiPencilOutline from '@/components/icons/MdiPencilOutline.vue'
 import RoleRulesOptions from '@/components/RoleRulesOptions.vue'
 import {
@@ -55,6 +56,7 @@ const emit = defineEmits<{
 const DIALOG_MARGIN = 24
 const NODE_GAP = 32
 const diagram = ref<InstanceType<typeof AssistantProcessDiagram>>()
+const showDocumentStates = ref(false)
 const dialogOpen = ref(false)
 const dialogFrame = ref<HTMLElement>()
 const dialogOffset = ref({ x: 0, y: 0 })
@@ -289,12 +291,23 @@ function act(transition: ITransition) {
 			)
 			q-space
 			q-btn(
+				:outline='!showDocumentStates'
+				:unelevated='showDocumentStates'
+				no-caps color='primary'
+				:aria-pressed='showDocumentStates'
+				@click='showDocumentStates = !showDocumentStates'
+			)
+				q-icon(left aria-hidden='true')
+					IconovenTransfer
+				| {{ showDocumentStates ? 'Скрыть состояния' : 'Показать состояния' }}
+			q-btn(
 				outline no-caps color='primary' label='Редактировать диаграмму'
 				@click='emit("editDiagram")'
 			)
 		AssistantProcessDiagram(
 			ref='diagram'
-			preview inspect
+			preview inspect horizontal
+			:show-document-states='showDocumentStates'
 			:highlighted-node='highlightedNode'
 			:focus-stage='dialogOpen && !inspectedRole'
 			@inspect-node='inspectNode'

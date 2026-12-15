@@ -65,7 +65,7 @@ const trial = computed(() => {
 			li Проверить прямой маршрут и возврат на доработку до завершения заявки.
 	AssistantProcessDiagram.codex-artifacts__diagram(
 		v-else-if='artifactId === "diagram"'
-		preview
+		preview horizontal
 	)
 	section(v-else-if='artifactId === "forms"')
 		q-select.q-mb-md(

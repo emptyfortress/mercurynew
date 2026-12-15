@@ -1,0 +1,16 @@
+<template>
+	<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24">
+		<!-- Icon from IconOven by Appic Marketing (MIT), https://iconoven.com/icons -->
+		<g
+			fill="none"
+			stroke="currentColor"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+			stroke-width="1.5"
+		>
+			<circle cx="8.5" cy="12" r="5.75" />
+			<circle cx="8.5" cy="12" r="2.5" />
+			<path d="M16.25 12h5M18.5 9.25L21.25 12l-2.75 2.75" />
+		</g>
+	</svg>
+</template>
