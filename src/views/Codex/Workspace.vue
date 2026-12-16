@@ -45,6 +45,7 @@ interface IDebugSession {
 	trial?: ITrial
 	issues?: IIssue[]
 	roleRules?: Partial<Record<Role, string>>
+	documentViewRoles?: Record<string, string>
 }
 
 interface IChat {
@@ -916,6 +917,7 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 					v-model:trial='debugSession.trial'
 					v-model:issues='debugSession.issues'
 					v-model:role-rules='debugSession.roleRules'
+					v-model:document-view-roles='debugSession.documentViewRoles'
 					@edit-diagram='openArtifact(diagramArtifact)'
 					@edit-form='openStageForm'
 					@inspection-context='setDebugInspectionContext'

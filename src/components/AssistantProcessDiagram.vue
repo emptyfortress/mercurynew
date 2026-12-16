@@ -20,11 +20,13 @@ const props = defineProps<{
 	inspect?: boolean
 	highlightedNode?: string
 	focusStage?: boolean
+	focusedDocument?: string
 }>()
 const emit = defineEmits<{
 	next: []
 	stageChange: [id?: string]
 	inspectNode: [id: string]
+	inspectDocument: [id: string, name: string, state: string]
 }>()
 const flowId = useId()
 const titleId = flowId + '-process-title'
@@ -32,10 +34,9 @@ const { fitView, getSelectedNodes } = useVueFlow(flowId)
 const canvas = ref<HTMLElement>()
 const focusedStage = computed(() => props.focusStage ? props.highlightedNode : undefined)
 const documentStates = computed(() => props.horizontal && props.inspect && props.showDocumentStates)
-const canvasClasses = computed(() => ({
-	'assistant-process__canvas_focused': focusedStage.value,
-	'assistant-process__canvas_states': documentStates.value,
-}))
+const animatedNode = computed(() => (
+	documentStates.value ? props.focusedDocument ?? focusedStage.value : focusedStage.value
+))
 
 function getNodeRect(id: string) {
 	const bounds = canvas.value?.getBoundingClientRect()
@@ -141,20 +142,20 @@ const nodes = ref<Node[]>([
 }))
 
 const documents = [
-	{ id: 'in-review', label: 'На согласовании', color: '#1755a5', x: 254, y: -64 },
-	{ id: 'in-revision', label: 'На доработке', color: '#92400e', x: 526, y: 105 },
-	{ id: 'is-approved', label: 'Согласована', color: '#07664a', x: 815, y: -64 },
-].map<Node>(({ id, label, color, x, y }) => ({
+	{ id: 'in-review', label: 'На согласовании', color: '#1755a5', x: 238 },
+	{ id: 'in-revision', label: 'На доработке', color: '#92400e', x: 512 },
+	{ id: 'is-approved', label: 'Согласована', color: '#07664a', x: 801 },
+].map<Node>(({ id, label, color, x }) => ({
 	id,
 	type: 'document',
-	position: { x, y },
-	width: 140,
-	height: 36,
+	position: { x, y: -64 },
+	width: 168,
+	height: 40,
 	zIndex: 2,
 	draggable: false,
 	selectable: false,
 	focusable: false,
-	data: { label, color },
+	data: { name: 'Заявка', state: label, color },
 }))
 
 watch(documentStates, async (visible, wasVisible) => {
@@ -214,7 +215,7 @@ const documentEdges = [
 	{ source: 'request', sourceHandle: 'document', target: 'in-review', targetHandle: 'left' },
 	{ source: 'in-review', sourceHandle: 'right', target: 'manager', targetHandle: 'document-in' },
 	{ source: 'manager', sourceHandle: 'document', target: 'in-revision', targetHandle: 'left' },
-	{ source: 'in-revision', sourceHandle: 'top', target: 'revision', targetHandle: 'document-in' },
+	{ source: 'in-revision', sourceHandle: 'bottom', target: 'revision', targetHandle: 'document-in' },
 	{ source: 'approved', sourceHandle: 'document', target: 'is-approved', targetHandle: 'bottom' },
 ].map<Edge>((edge) => ({
 	...edge,
@@ -242,7 +243,7 @@ section(
 		| {{ selectStages ? 'Схема процесса' : 'Согласование командировки' }}
 	.assistant-process__canvas(
 		ref='canvas'
-		:class='canvasClasses'
+		:class='{ "assistant-process__canvas_focused": focusedStage }'
 	)
 		VueFlow(
 			:id='flowId'
@@ -294,23 +295,28 @@ section(
 					)
 				Handle.assistant-process__data-handle(
 					v-if='inspect && horizontal && id === "revision"'
-					id='document-in' type='target' :position='Position.Bottom' style='left: 12%'
+					id='document-in' type='target' :position='Position.Top' style='left: 12%'
 				)
-			template(v-slot:node-document='{ data }')
-				.assistant-process__document(:style='{ color: data.color }')
-					Handle.assistant-process__data-handle(id='left' type='target' :position='Position.Left')
-					Handle.assistant-process__data-handle(id='bottom' type='target' :position='Position.Bottom')
-					Handle.assistant-process__data-handle(id='right' type='source' :position='Position.Right')
-					Handle.assistant-process__data-handle(id='top' type='source' :position='Position.Top')
+			template(v-slot:node-document='{ id, data }')
+				Handle.assistant-process__data-handle(id='left' type='target' :position='Position.Left')
+				Handle.assistant-process__data-handle(id='bottom' type='target' :position='Position.Bottom')
+				Handle.assistant-process__data-handle(id='right' type='source' :position='Position.Right')
+				Handle.assistant-process__data-handle(id='bottom' type='source' :position='Position.Bottom')
+				button.assistant-process__document.nodrag.nopan(
+					type='button'
+					aria-haspopup='dialog'
+					:style='{ color: data.color }'
+					@click.stop='emit("inspectDocument", id, data.name, data.state)'
+				)
 					q-icon(name='mdi-file-outline' size='26px' aria-hidden='true')
-					div
-						div Заявка
-						strong [{{ data.label }}]
+					span
+						span.block {{ data.name }}
+						strong [{{ data.state }}]
 			template(v-if='inspect' #edge-smoothstep='edge')
 				SmoothStepEdge(v-bind='edge')
 				path.assistant-process__edge-pulse(
-					v-if='focusedStage && isHighlightedEdge(edge)'
-					:key='focusedStage'
+					v-if='animatedNode && (edge.source === animatedNode || edge.target === animatedNode)'
+					:key='animatedNode'
 					:d='getSmoothStepPath(edge)[0]'
 					pathLength='1'
 					aria-hidden='true'
@@ -370,11 +376,17 @@ section(
 	gap: 5px;
 	width: 100%;
 	height: 100%;
-	padding: 0 4px;
+	padding: 6px 8px;
+	border: 0;
 	border-radius: 4px;
 	background: white;
+	box-shadow: 0 1px 5px rgb(0 0 0 / 12%);
+	cursor: pointer;
+	pointer-events: auto;
 	font-size: 0.75rem;
 	line-height: 1.15;
+	text-align: left;
+	white-space: nowrap;
 }
 
 .assistant-process__data-handle {
@@ -411,11 +423,6 @@ section(
 .assistant-process__canvas :deep(.assistant-process__stage),
 .assistant-process__canvas :deep(.vue-flow__edge) {
 	transition: opacity 180ms ease-out, filter 180ms ease-out;
-}
-
-.assistant-process__canvas_states .assistant-process__lane,
-.assistant-process__canvas_states :deep(.assistant-process__stage) {
-	opacity: 0.45;
 }
 
 .assistant-process__canvas :deep(.assistant-process__dimmed) {

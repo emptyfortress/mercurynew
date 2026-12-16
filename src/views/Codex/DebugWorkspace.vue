@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import type { Ref } from 'vue'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 import type { TouchPanValue } from 'quasar'
 import AssistantProcessDiagram from '@/components/AssistantProcessDiagram.vue'
@@ -41,6 +42,20 @@ const LANE_ROLES: Record<string, Role | undefined> = {
 	'lane-manager': 'manager',
 	'lane-accounting': 'accountant',
 }
+const DOCUMENT_VIEW_ROLES: Record<string, string[]> = {
+	'in-review': [ROLES.manager, ROLES.author, 'Наблюдатель', 'Контролёр'],
+	'in-revision': [ROLES.author, ROLES.manager, 'Контролёр'],
+	'is-approved': [ROLES.author, ROLES.manager, ROLES.accountant, 'Наблюдатель', 'Контролёр'],
+}
+const DOCUMENT_FIELD_STAGES: Partial<Record<string, Stage>> = {
+	'in-review': 'review',
+	'in-revision': 'revise',
+	'is-approved': 'expenses',
+}
+const DOCUMENT_ROLE_FIELDS: Partial<Record<string, readonly string[]>> = {
+	'Наблюдатель': ['city', 'date', 'purpose'],
+	[ROLES.accountant]: ['city', 'date', 'cost', 'actual'],
+}
 const stagesByNode = new Map(
 	(Object.keys(STAGE_NODES) as Position[]).map((stage) => [STAGE_NODES[stage], stage] as const)
 )
@@ -48,6 +63,7 @@ const stagesByNode = new Map(
 const trial = defineModel<ITrial>('trial')
 const issues = defineModel<IIssue[]>('issues')
 const roleRules = defineModel<Partial<Record<Role, string>>>('roleRules')
+const documentViewRoles = defineModel<Record<string, string>>('documentViewRoles')
 const emit = defineEmits<{
 	editDiagram: []
 	editForm: [stage: Stage]
@@ -57,9 +73,46 @@ const DIALOG_MARGIN = 24
 const NODE_GAP = 32
 const diagram = ref<InstanceType<typeof AssistantProcessDiagram>>()
 const showDocumentStates = ref(false)
+const documentDialogOpen = ref(false)
+watch(showDocumentStates, (visible) => {
+	if (!visible) documentDialogOpen.value = false
+})
+const documentDialogFrame = ref<HTMLElement>()
+const {
+	offset: documentDialogOffset,
+	move: moveDocumentDialog,
+	drag: dragDocumentDialog,
+} = useDialogDrag(documentDialogFrame)
+const documentDialogStyle = computed(() => ({
+	left: `${documentDialogOffset.value.x}px`,
+	top: `${documentDialogOffset.value.y}px`,
+}))
+const inspectedDocument = ref<{ id: string; name: string; state: string }>()
+const documentRoleOptions = computed(
+	() => DOCUMENT_VIEW_ROLES[inspectedDocument.value?.id ?? ''] ?? []
+)
+const documentViewRole = computed({
+	get: () => documentViewRoles.value?.[inspectedDocument.value?.id ?? ''],
+	set: (role: string | undefined) => {
+		if (!inspectedDocument.value || !role || !documentRoleOptions.value.includes(role)) return
+
+		documentViewRoles.value = { ...documentViewRoles.value, [inspectedDocument.value.id]: role }
+	},
+})
+const documentFields = computed(() => {
+	const stage = DOCUMENT_FIELD_STAGES[inspectedDocument.value?.id ?? '']
+	const role = documentViewRole.value
+	if (!stage || !role || !documentRoleOptions.value.includes(role)) return []
+
+	const roleFields = DOCUMENT_ROLE_FIELDS[role]
+	return plan.fields.filter(({ id }) => {
+		const access = plan.stages[stage].access[id]
+		return (access === 'read' || access === 'write') && (!roleFields || roleFields.includes(id))
+	})
+})
 const dialogOpen = ref(false)
 const dialogFrame = ref<HTMLElement>()
-const dialogOffset = ref({ x: 0, y: 0 })
+const { offset: dialogOffset, move: moveDialog, drag: dragDialog } = useDialogDrag(dialogFrame)
 const dialogLimits = ref<{ width: number; height: number }>()
 const openingAnchor = ref<ReturnType<InstanceType<typeof AssistantProcessDiagram>['getNodeRect']>>()
 const dialogStyle = computed(() => ({
@@ -69,7 +122,6 @@ const dialogStyle = computed(() => ({
 	maxHeight: dialogLimits.value && `min(calc(100dvh - 48px), ${dialogLimits.value.height}px)`,
 	visibility: openingAnchor.value ? 'hidden' as const : undefined,
 }))
-let dragOrigin = { x: 0, y: 0 }
 const inspectedStage = ref<Position>()
 const inspectedRole = ref<Role>()
 const ruleDraft = ref<string>()
@@ -109,6 +161,7 @@ const inspectionContext = computed<ChatContext | undefined>(() => {
 watch(inspectionContext, (context) => emit('inspectionContext', context))
 
 const preview = createTrial()
+const documentTrial = computed(() => trial.value ?? preview)
 
 function placeDialog() {
 	const frame = dialogFrame.value
@@ -159,32 +212,40 @@ function placeDialog() {
 
 watch([dialogFrame, openingAnchor], placeDialog, { flush: 'post' })
 
-function moveDialog(x: number, y: number) {
-	const frame = dialogFrame.value
-	if (!frame) return
+function useDialogDrag(frame: Ref<HTMLElement | undefined>) {
+	const offset = ref({ x: 0, y: 0 })
+	let dragOrigin = offset.value
 
-	const maxX = Math.max(0, (window.innerWidth - frame.offsetWidth) / 2 - DIALOG_MARGIN)
-	const maxY = Math.max(0, (window.innerHeight - frame.offsetHeight) / 2 - DIALOG_MARGIN)
-	dialogOffset.value = {
-		x: Math.max(-maxX, Math.min(x, maxX)),
-		y: Math.max(-maxY, Math.min(y, maxY)),
+	function move(x: number, y: number) {
+		const element = frame.value
+		if (!element) return
+
+		const maxX = Math.max(0, (window.innerWidth - element.offsetWidth) / 2 - DIALOG_MARGIN)
+		const maxY = Math.max(0, (window.innerHeight - element.offsetHeight) / 2 - DIALOG_MARGIN)
+		offset.value = {
+			x: Math.max(-maxX, Math.min(x, maxX)),
+			y: Math.max(-maxY, Math.min(y, maxY)),
+		}
 	}
-}
 
-function keepDialogInView() {
-	moveDialog(dialogOffset.value.x, dialogOffset.value.y)
-}
+	function keepInView() {
+		move(offset.value.x, offset.value.y)
+	}
 
-useResizeObserver(dialogFrame, keepDialogInView)
-useEventListener('resize', keepDialogInView)
+	useResizeObserver(frame, keepInView)
+	useEventListener('resize', keepInView)
 
-const dragDialog: NonNullable<TouchPanValue> = ({ isFirst, offset }) => {
-	if (!offset) return
-	if (isFirst) dragOrigin = dialogOffset.value
-	moveDialog(dragOrigin.x + (offset.x ?? 0), dragOrigin.y + (offset.y ?? 0))
+	const drag: NonNullable<TouchPanValue> = ({ isFirst, offset: delta }) => {
+		if (!delta) return
+		if (isFirst) dragOrigin = offset.value
+		move(dragOrigin.x + (delta.x ?? 0), dragOrigin.y + (delta.y ?? 0))
+	}
+
+	return { offset, move, drag }
 }
 
 function openStage(stage: Position, fromDiagram = false) {
+	documentDialogOpen.value = false
 	if (!dialogOpen.value || fromDiagram) {
 		dialogOffset.value = { x: 0, y: 0 }
 		dialogLimits.value = undefined
@@ -197,6 +258,7 @@ function openStage(stage: Position, fromDiagram = false) {
 }
 
 function openRole(role: Role) {
+	documentDialogOpen.value = false
 	if (!dialogOpen.value) {
 		dialogOffset.value = { x: 0, y: 0 }
 		dialogLimits.value = undefined
@@ -224,6 +286,20 @@ function inspectNode(id: string) {
 
 	const stage = stagesByNode.get(id)
 	if (stage) openStage(stage, true)
+}
+
+function inspectDocument(id: string, name: string, state: string) {
+	dialogOpen.value = false
+	documentDialogOffset.value = { x: 0, y: 0 }
+	inspectedDocument.value = { id, name, state }
+	if (!documentViewRole.value) {
+		const stage = activeStage.value
+		const role = stage === 'done' ? undefined : ROLES[plan.stages[stage].role]
+		documentViewRole.value = documentRoleOptions.value.length === 1
+			? documentRoleOptions.value[0]
+			: role
+	}
+	documentDialogOpen.value = true
 }
 
 function openTrial() {
@@ -310,7 +386,9 @@ function act(transition: ITransition) {
 			:show-document-states='showDocumentStates'
 			:highlighted-node='highlightedNode'
 			:focus-stage='dialogOpen && !inspectedRole'
+			:focused-document='documentDialogOpen ? inspectedDocument?.id : undefined'
 			@inspect-node='inspectNode'
+			@inspect-document='inspectDocument'
 		)
 		section.q-mt-lg(aria-labelledby='codex-debug-check-title')
 			.row.items-center.justify-between.q-gutter-sm
@@ -331,6 +409,73 @@ function act(transition: ITransition) {
 								:class='issue.blocking ? "text-negative" : "text-dark"'
 							) {{ issue.blocking ? 'Ошибка' : 'Предупреждение' }} · {{ TITLES[issue.stage] }}
 							q-item-label {{ issue.message }}
+	q-dialog(
+		v-model='documentDialogOpen'
+		seamless
+		aria-labelledby='codex-debug-document-title'
+	)
+		.codex-debug__dialog.codex-debug__document-dialog(
+			v-if='inspectedDocument'
+			ref='documentDialogFrame'
+			:style='documentDialogStyle'
+			@keydown.esc.stop='documentDialogOpen = false'
+		)
+			q-card.col-auto
+				q-card-section.row.items-center.no-wrap.q-py-sm
+					div#codex-debug-document-view-label.col-auto.text-caption.q-mr-sm Просмотр от имени
+					q-select.col(
+						v-if='documentRoleOptions.length > 1'
+						v-model='documentViewRole'
+						:options='documentRoleOptions'
+						aria-labelledby='codex-debug-document-view-label'
+						outlined dense
+					)
+					div.col(v-else) {{ documentRoleOptions[0] ?? 'Нет ролей с доступом' }}
+			q-card.codex-debug__dialog-main.column.no-wrap
+				q-btn.close(round color='negative' icon='mdi-close' title='Закрыть' v-close-popup)
+				h2#codex-debug-document-title.codex-debug__dialog-title.row.items-center.justify-between.no-wrap.text-h6.q-my-none.q-pa-md.q-pb-sm(
+					v-touch-pan.prevent.mouse='dragDocumentDialog'
+					tabindex='0'
+					title='Переместить окно. С клавиатуры используйте стрелки.'
+					@keydown.left.prevent='moveDocumentDialog(documentDialogOffset.x - 24, documentDialogOffset.y)'
+					@keydown.right.prevent='moveDocumentDialog(documentDialogOffset.x + 24, documentDialogOffset.y)'
+					@keydown.up.prevent='moveDocumentDialog(documentDialogOffset.x, documentDialogOffset.y - 24)'
+					@keydown.down.prevent='moveDocumentDialog(documentDialogOffset.x, documentDialogOffset.y + 24)'
+				)
+					span {{ inspectedDocument.name }}
+					span.text-subtitle2.text-uppercase.text-primary.q-ml-sm {{ inspectedDocument.state }}
+				q-separator
+				q-card-section.codex-debug__dialog-body.q-pt-sm
+					.column.q-gutter-sm(v-if='documentFields.length')
+						q-input(
+							v-if='documentViewRole !== ROLES.author && documentViewRole !== ROLES.manager'
+							label='Сотрудник'
+							:model-value='documentTrial.values.employee || "—"'
+							outlined dense stack-label readonly
+						)
+						q-input(
+							v-for='field in documentFields'
+							:key='field.id'
+							:label='field.label'
+							:model-value='documentTrial.values[field.id] || "—"'
+							:type='field.id === "purpose" ? "textarea" : "text"'
+							:autogrow='field.id === "purpose"'
+							outlined dense stack-label readonly
+						)
+						q-input(
+							v-if='inspectedDocument.id === "in-revision"'
+							label='Замечание согласующего'
+							:model-value='documentTrial.comment || "—"'
+							type='textarea' autogrow
+							outlined dense stack-label readonly
+						)
+					p.q-mb-none(v-else-if='documentRoleOptions.length') Выберите роль для просмотра.
+			q-card.col-auto
+				q-card-section.q-py-sm.row.justify-center
+					q-btn(flat no-caps color='primary')
+						q-icon(left aria-hidden='true')
+							MdiPencilOutline
+						| Редактировать
 	q-dialog(
 		v-model='dialogOpen'
 		seamless
@@ -420,6 +565,10 @@ function act(transition: ITransition) {
 	flex-direction: column;
 	gap: 12px;
 	overflow: visible;
+}
+
+.codex-debug__document-dialog {
+	width: 400px;
 }
 
 .codex-debug__dialog-main {
