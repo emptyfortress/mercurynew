@@ -268,7 +268,8 @@ section(
 		)
 			template(v-slot:node-lane='{ data }')
 				.assistant-process__lane
-					.assistant-process__lane-title {{ data.label }}
+					.assistant-process__lane-title
+						span {{ data.label }}
 			template(v-if='inspect && horizontal' v-slot:node-input='{ data, sourcePosition }')
 				div {{ data.label }}
 				Handle(type='source' :position='sourcePosition ?? Position.Right')
@@ -363,11 +364,18 @@ section(
 
 .assistant-process_horizontal .assistant-process__lane-title {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	place-items: center;
-	width: 132px;
+	width: 28px;
 	height: 100%;
+	padding: 0;
 	border-right: 1px solid var(--my-border-color);
 	border-bottom: 0;
+
+	span {
+		transform: rotate(-90deg);
+		white-space: nowrap;
+	}
 }
 
 .assistant-process__document {
