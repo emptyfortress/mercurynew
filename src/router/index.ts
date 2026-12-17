@@ -67,7 +67,9 @@ const router = createRouter({
 		},
 		{
 			path: '/dvmain/variant',
-			redirect: { name: 'decisions' },
+			name: 'decisions.variant',
+			component: () => import('@/components/decision/DatabasesVariant.vue'),
+			meta: { toolbar: false, back: false, count: 0, save: false, breadcrumbs: true },
 		},
 
 		{
