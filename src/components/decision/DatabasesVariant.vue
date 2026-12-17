@@ -164,8 +164,7 @@ q-page.variant-page(padding)
 }
 .variant-card__icon {
 	align-self: flex-start;
-	margin-top: -3px;
-	padding: 8px;
+	padding: 0;
 	border-radius: var(--rad);
 	color: var(--icon);
 	background: color-mix(in srgb, var(--bg-panel) 80%, transparent);
@@ -178,7 +177,7 @@ q-page.variant-page(padding)
 }
 .variant-card__arrow {
 	position: absolute;
-	top: 24px;
+	top: 19px;
 	right: 12px;
 	color: var(--icon);
 }
