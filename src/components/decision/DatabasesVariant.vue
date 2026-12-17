@@ -34,7 +34,7 @@ const sections: { title: string; icon: string; description: string; items: Card[
 			{ label: 'Разметки справочников', icon: 'mdi-format-list-bulleted-square' },
 			{ label: 'Управление локациями', icon: 'mdi-map-marker-outline' },
 			{ label: 'Локализации разметок', icon: 'mdi-translate' },
-			{ label: 'Проекты переноса разметок', icon: 'mdi-archive-outline' },
+			{ label: 'Проекты переноса разметок', icon: 'mdi-archive-outline', to: '/dvmain/projects' },
 		],
 	},
 	{
