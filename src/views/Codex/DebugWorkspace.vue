@@ -23,13 +23,15 @@ import {
 	type Role,
 	type Stage,
 } from '@/views/Assistent3'
+import type { IPlan } from '@/views/Assistent3/TripModel'
 import { formsArtifact, type ChatContext } from './Artifacts'
 import {
 	BUSINESS_TRIP_ASSIGNEES,
-	BUSINESS_TRIP_PLAN as plan,
-	BUSINESS_TRIP_ROLES,
+	diagramLaneLabels,
+	type ProcessParticipant,
 } from './BusinessTripPlan'
 
+const props = defineProps<{ plan: IPlan }>()
 const STAGE_NODES = {
 	submit: 'request',
 	review: 'manager',
@@ -62,8 +64,8 @@ const stagesByNode = new Map(
 
 const trial = defineModel<ITrial>('trial')
 const issues = defineModel<IIssue[]>('issues')
-const roleRules = defineModel<Partial<Record<Role, string>>>('roleRules')
-const documentViewRoles = defineModel<Record<string, string>>('documentViewRoles')
+const participants = defineModel<ProcessParticipant[]>('participants', { required: true })
+const documentViewRoles = defineModel<Record<string, string>>('documentViewRoles', { required: true })
 const emit = defineEmits<{
 	editDiagram: []
 	editForm: [stage: Stage]
@@ -105,8 +107,8 @@ const documentFields = computed(() => {
 	if (!stage || !role || !documentRoleOptions.value.includes(role)) return []
 
 	const roleFields = DOCUMENT_ROLE_FIELDS[role]
-	return plan.fields.filter(({ id }) => {
-		const access = plan.stages[stage].access[id]
+	return props.plan.fields.filter(({ id }) => {
+		const access = props.plan.stages[stage].access[id]
 		return (access === 'read' || access === 'write') && (!roleFields || roleFields.includes(id))
 	})
 })
@@ -139,7 +141,10 @@ const trialAction = computed(() => {
 	return trial.value.at === 'done' ? 'Посмотреть итоги' : 'Открыть'
 })
 const dialogTitle = computed(() => {
-	if (inspectedRole.value) return ROLES[inspectedRole.value]
+	if (inspectedRole.value) {
+		return participants.value.find(participant => participant.id === inspectedRole.value)?.name
+			?? ROLES[inspectedRole.value]
+	}
 	if (selectedStage.value === 'done') return 'Итоги пробной заявки'
 	return TITLES[selectedStage.value]
 })
@@ -265,7 +270,7 @@ function openRole(role: Role) {
 		openingAnchor.value = undefined
 	}
 	inspectedRole.value = role
-	ruleDraft.value = roleRules.value?.[role]
+	ruleDraft.value = participants.value.find(participant => participant.id === role)?.roleRule
 	inspectedStage.value = undefined
 	dialogOpen.value = true
 }
@@ -273,14 +278,17 @@ function openRole(role: Role) {
 function saveRoleRule() {
 	if (!inspectedRole.value) return
 
-	roleRules.value = { ...roleRules.value, [inspectedRole.value]: ruleDraft.value }
+	participants.value = participants.value.map(participant => participant.id === inspectedRole.value
+		? { ...participant, roleRule: ruleDraft.value }
+		: participant
+	)
 	dialogOpen.value = false
 }
 
 function inspectNode(id: string) {
 	const role = LANE_ROLES[id]
 	if (role) {
-		openRole(role)
+		if (participants.value.some(participant => participant.id === role)) openRole(role)
 		return
 	}
 
@@ -294,7 +302,7 @@ function inspectDocument(id: string, name: string, state: string) {
 	inspectedDocument.value = { id, name, state }
 	if (!documentViewRole.value) {
 		const stage = activeStage.value
-		const role = stage === 'done' ? undefined : ROLES[plan.stages[stage].role]
+		const role = stage === 'done' ? undefined : ROLES[props.plan.stages[stage].role]
 		documentViewRole.value = documentRoleOptions.value.length === 1
 			? documentRoleOptions.value[0]
 			: role
@@ -336,8 +344,8 @@ function updateComment(value: string) {
 
 function act(transition: ITransition) {
 	if (!trial.value || !activeForm.value) return
-	problem.value = getTrialProblem(plan, trial.value, transition)
-	if (!problem.value && advanceTrial(plan, trial.value, transition)) openStage(trial.value.at)
+	problem.value = getTrialProblem(props.plan, trial.value, transition)
+	if (!problem.value && advanceTrial(props.plan, trial.value, transition)) openStage(trial.value.at)
 }
 </script>
 
@@ -381,6 +389,7 @@ function act(transition: ITransition) {
 				@click='emit("editDiagram")'
 			)
 		AssistantProcessDiagram(
+			:lane-labels='diagramLaneLabels(participants)'
 			ref='diagram'
 			preview inspect horizontal
 			:show-document-states='showDocumentStates'
@@ -500,7 +509,7 @@ function act(transition: ITransition) {
 				) {{ dialogTitle }}
 				.codex-debug__dialog-body
 					q-card-section.q-pt-none(v-if='inspectedRole')
-						p.q-mb-md {{ BUSINESS_TRIP_ROLES[inspectedRole] }}
+						p.q-mb-md {{ participants.find(participant => participant.id === inspectedRole)?.description }}
 						h3.text-subtitle1.text-weight-medium.q-mt-none.q-mb-sm Правила выбора
 						RoleRulesOptions(:key='inspectedRole' v-model='ruleDraft')
 						q-card-actions.q-pa-none.q-mt-sm(align='right')

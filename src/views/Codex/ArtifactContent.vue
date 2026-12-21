@@ -9,9 +9,11 @@ import {
 	type Stage,
 } from '@/views/Assistent3'
 import type { ArtifactId } from './Artifacts'
-import { BUSINESS_TRIP_PLAN as plan } from './BusinessTripPlan'
+import type { ApplicationVersion } from './ApplicationVersions'
+import { diagramLaneLabels } from './BusinessTripPlan'
 
-defineProps<{ artifactId: ArtifactId }>()
+const props = defineProps<{ artifactId: ArtifactId; version: ApplicationVersion }>()
+const plan = computed(() => props.version.plan)
 const emit = defineEmits<{ requestDebug: [] }>()
 const selectedStage = defineModel<Stage>('selectedStage', { default: 'submit' })
 const artifactTypes = [
@@ -20,8 +22,10 @@ const artifactTypes = [
 	{ label: 'Страница', icon: 'mdi-text-box-outline' },
 	{ label: 'TODO', icon: 'mdi-format-list-checks' },
 ]
-const stages = getStages(plan)
-const stageOptions = stages.map((value) => ({ value, label: TITLES[value] }))
+const stageOptions = computed(() => plan.value
+	? getStages(plan.value).map(value => ({ value, label: TITLES[value] }))
+	: []
+)
 const trial = computed(() => {
 	const sample = createTrial()
 	sample.at = selectedStage.value
@@ -33,7 +37,7 @@ const trial = computed(() => {
 </script>
 
 <template lang="pug">
-.codex-artifacts__content.q-pa-md
+.codex-artifacts__content.q-pa-md(v-if='plan')
 	slot(v-if='artifactId === "specification" || artifactId === "roles"' name='participants')
 	.codex-artifacts__tiles(v-if='artifactId === "create"')
 		q-card.codex-artifacts__tile(v-for='type in artifactTypes' :key='type.label')
@@ -44,27 +48,18 @@ const trial = computed(() => {
 		p {{ plan.goal }}
 		h3.codex-artifacts__heading Маршрут заявки
 		ol.codex-artifacts__steps
-			li Сотрудник заполняет и отправляет заявку руководителю.
-			li Руководитель согласует заявку или возвращает её с комментарием.
-			li При возврате сотрудник исправляет заявку и отправляет её тому же руководителю.
-			li После поездки бухгалтер подтверждает фактические расходы, и заявка завершается.
+			li(v-for='step in plan.routeDescription' :key='step') {{ step }}
 		h3.codex-artifacts__heading Данные заявки
 		ul.codex-artifacts__steps
 			li(v-for='field in plan.fields' :key='field.id') {{ field.label }}
-		p.q-mb-none При подаче обязательны место, дата выезда и цель поездки.
-			|  При доработке сотрудник заполняет плановую стоимость,
-			|  а при проверке бухгалтер указывает фактические расходы.
+		p.q-mb-none {{ plan.fieldDescription }}
 	section(v-else-if='artifactId === "plan"')
-		p Карточка заявки хранит данные поездки. Маршрут назначает задания,
-			|  а формы показывают данные карточки с учётом этапа и роли.
+		p {{ plan.implementationSummary }}
 		ol.codex-artifacts__steps
-			li Создать карточку заявки с полями поездки и расходов.
-			li Настроить маршрут с согласованием, возвратом и повторной отправкой.
-			li Настроить назначение заданий руководителю и бухгалтеру подразделения.
-			li Подготовить формы по этапам и задать обязательность и доступность полей.
-			li Проверить прямой маршрут и возврат на доработку до завершения заявки.
+			li(v-for='step in plan.implementationSteps' :key='step') {{ step }}
 	AssistantProcessDiagram.codex-artifacts__diagram(
 		v-else-if='artifactId === "diagram"'
+		:lane-labels='diagramLaneLabels(version.participants)'
 		preview horizontal
 	)
 	section(v-else-if='artifactId === "forms"')

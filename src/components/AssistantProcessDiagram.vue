@@ -14,6 +14,7 @@ import { Background, Controls, PanelPosition } from '@vue-flow/additional-compon
 
 const props = defineProps<{
 	horizontal?: boolean
+	laneLabels?: Record<string, string | undefined>
 	showDocumentStates?: boolean
 	selectStages?: boolean
 	preview?: boolean
@@ -76,7 +77,7 @@ const lanes = Object.entries(participants).map<Node>(([id, label], index) => ({
 		: { x: index * (laneWidth - 1), y: 0 },
 	width: laneWidth,
 	height: laneHeight,
-	data: { label },
+	data: { label, lane: id },
 	draggable: false,
 	selectable: false,
 	focusable: false,
@@ -269,7 +270,7 @@ section(
 			template(v-slot:node-lane='{ data }')
 				.assistant-process__lane
 					.assistant-process__lane-title
-						span {{ data.label }}
+						span {{ laneLabels?.[data.lane] ?? data.label }}
 			template(v-if='inspect && horizontal' v-slot:node-input='{ data, sourcePosition }')
 				div {{ data.label }}
 				Handle(type='source' :position='sourcePosition ?? Position.Right')

@@ -53,6 +53,13 @@ const router = createRouter({
 			meta: { toolbar: false, back: false, count: 0, hideScroll: true },
 		},
 		{
+			path: '/codex/result/:title',
+			name: 'codex.result',
+			component: () => import('@/views/Codex/ResultPlaceholder.vue'),
+			props: true,
+			meta: { toolbar: false, back: false, count: 0 },
+		},
+		{
 			path: '/dvmain',
 			component: () => import('@/components/decision/Databases.vue'),
 			name: 'decisions',

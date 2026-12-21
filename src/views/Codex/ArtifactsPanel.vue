@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useRouter } from 'vue-router'
+import MajesticonsOpen from '@/components/icons/MajesticonsOpen.vue'
 import ArtifactContent from './ArtifactContent.vue'
 import type { Artifact, ArtifactId } from './Artifacts'
 
-const props = defineProps<{ expanded: boolean; tabs: Artifact[] }>()
+import type { ApplicationVersion } from './ApplicationVersions'
+
+const router = useRouter()
+const props = defineProps<{ expanded: boolean; tabs: Artifact[]; version: ApplicationVersion }>()
 const activeTab = defineModel<ArtifactId>()
 const emit = defineEmits<{
 	close: []
@@ -21,7 +26,7 @@ aside.codex-artifacts.fit.column.no-wrap(
 )
 	header.codex-artifacts__header.row.items-center.no-wrap.q-gutter-x-sm
 		slot(name='navigation')
-		h2.codex-artifacts__title.col#codex-artifacts-title Результаты
+		h2.codex-artifacts__title.col#codex-artifacts-title Результаты · Версия {{ version.number }}
 		slot(name='menu')
 		q-btn(
 			flat round dense color='primary'
@@ -48,12 +53,21 @@ aside.codex-artifacts.fit.column.no-wrap(
 				@keydown.delete.prevent.stop='emit("closeTab", tab.id)'
 			)
 				span.ellipsis {{ tab.label }}
-			q-btn.codex-artifacts__tab-close(
-				flat round dense size='sm' color='primary'
-				icon='mdi-close'
-				:title='"Закрыть вкладку «" + tab.label + "»"'
-				@click='emit("closeTab", tab.id)'
-			)
+			.codex-artifacts__tab-actions.row.items-center.no-wrap
+				q-btn(
+					flat round dense size='sm' color='primary'
+					:href='router.resolve({ name: "codex.result", params: { title: tab.label } }).href'
+					target='_blank' rel='noopener'
+					:title='"Открыть «" + tab.label + "» в новой вкладке"'
+				)
+					q-icon
+						MajesticonsOpen
+				q-btn(
+					flat round dense size='sm' color='primary'
+					icon='mdi-close'
+					:title='"Закрыть вкладку «" + tab.label + "»"'
+					@click='emit("closeTab", tab.id)'
+				)
 	q-tab-panels.codex-artifacts__panels.col(
 		:model-value='activeTab'
 		keep-alive
@@ -61,7 +75,7 @@ aside.codex-artifacts.fit.column.no-wrap(
 	)
 		q-tab-panel.q-pa-none(v-for='tab in tabs' :key='tab.id' :name='tab.id')
 			slot(:name='tab.id')
-				ArtifactContent(:artifact-id='tab.id' @request-debug='emit("requestDebug")')
+				ArtifactContent(:version='version' :artifact-id='tab.id' @request-debug='emit("requestDebug")')
 					template(v-slot:participants='')
 						slot(name='participants' :artifact-id='tab.id')
 </template>
@@ -104,7 +118,7 @@ aside.codex-artifacts.fit.column.no-wrap(
 .codex-artifacts__tab-label {
 	min-height: 38px;
 	max-width: 220px;
-	padding: 0 32px 0 12px;
+	padding: 0 56px 0 12px;
 	border-right: 1px solid var(--my-border-color);
 }
 
@@ -113,10 +127,12 @@ aside.codex-artifacts.fit.column.no-wrap(
 	max-width: 100%;
 }
 
-.codex-artifacts__tab-close {
+.codex-artifacts__tab-actions {
 	flex: 0 0 auto;
 	z-index: 1;
-	margin: 0 4px 0 -28px;
+	width: 48px;
+	justify-content: space-around;
+	margin: 0 4px 0 -52px;
 }
 
 .codex-artifacts__panels {

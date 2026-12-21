@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, type ComponentPublicInstance } from 'vue'
 import { useEventListener, useStorage } from '@vueuse/core'
-import { uid, useQuasar, type TouchPanValue } from 'quasar'
+import { uid, useQuasar, type QTableProps, type TouchPanValue } from 'quasar'
 import AssistantChat from '@/components/AssistantChat.vue'
 import AssistantChatFab from '@/components/AssistantChatFab.vue'
 import CooliconsChatPlus from '@/components/icons/CooliconsChatPlus.vue'
@@ -10,7 +10,7 @@ import KeylineIconsBotSharp from '@/components/icons/KeylineIconsBotSharp.vue'
 import { getAppPublicationStatusLabel } from '@/constants/appPublicationStatuses'
 import { BUSINESS_TRIP_CHAT } from '@/constants/assistantChat'
 import type { AssistantChatMessage } from '@/types/assistantChat'
-import { createTrial, type IIssue, type ITrial, type Role, type Stage } from '@/views/Assistent3'
+import { createTrial, type IIssue, type ITrial, type Stage } from '@/views/Assistent3'
 import ArtifactContent from './ArtifactContent.vue'
 import {
 	debugArtifact,
@@ -22,12 +22,14 @@ import {
 } from './Artifacts'
 import ArtifactsMenu from './ArtifactsMenu.vue'
 import ArtifactsPanel from './ArtifactsPanel.vue'
-import { BUSINESS_TRIP_PARTICIPANTS, type ProcessParticipant } from './BusinessTripPlan'
+import {
+	copyVersion, initialVersions, migrateVersions, nextVersion, type VersionedApplication,
+} from './ApplicationVersions'
 import ChatListItem from './ChatListItem.vue'
 import DebugWorkspace from './DebugWorkspace.vue'
 import ProcessParticipants from './ProcessParticipants.vue'
 
-interface IApplication {
+interface IApplication extends VersionedApplication {
 	id: string
 	title: string
 	description?: string
@@ -37,15 +39,11 @@ interface IApplication {
 	createdAt?: number
 	updatedAt?: number
 	status?: number
-	version?: string
-	processParticipants?: ProcessParticipant[]
 }
 
 interface IDebugSession {
 	trial?: ITrial
 	issues?: IIssue[]
-	roleRules?: Partial<Record<Role, string>>
-	documentViewRoles?: Record<string, string>
 }
 
 interface IChat {
@@ -70,7 +68,6 @@ const applicationTextFields = [
 ] as const
 type ApplicationTextField = typeof applicationTextFields[number]['key']
 
-const initialApplicationVersion = '1'
 const demoChatId = 'business-trips-demo'
 const demoSummaryId = 'business-trips-summary'
 const demoApplicationDate = Date.UTC(2026, 11, 9)
@@ -127,7 +124,7 @@ const artifactsMode = ref<'closed' | 'drawer' | 'expanded'>('closed')
 const openedArtifacts = ref<Artifact[]>([])
 const activeArtifact = ref<ArtifactId>()
 const formStage = ref<Stage>('submit')
-const debugSession = ref<IDebugSession>()
+const debugSessions = ref<Record<string, IDebugSession>>({})
 const usesDebugWidth = computed(() =>
 	debugSession.value !== undefined && (
 		activeArtifact.value === 'debug'
@@ -196,7 +193,7 @@ useEventListener('keydown', (event) => {
 	navigationOpen.value = !navigationOpen.value
 })
 const workspace = useStorage<IWorkspace>('mercury-codex-workspace-v1', {
-	applications: [{ ...demoApplication }],
+	applications: [{ ...demoApplication, ...initialVersions(true, demoApplicationDate) }],
 	activeApplicationId: demoApplication.id,
 	activeChatId: null,
 	chats: [
@@ -210,6 +207,10 @@ const workspace = useStorage<IWorkspace>('mercury-codex-workspace-v1', {
 		},
 	],
 }, undefined, { mergeDefaults: true })
+
+for (const application of workspace.value.applications) {
+	migrateVersions(application, demoApplication.id, demoApplicationDate)
+}
 
 const savedDemoChat = workspace.value.chats.find(({ id }) => id === demoChatId)
 for (const message of savedDemoChat?.messages ?? []) {
@@ -234,13 +235,41 @@ const activeApplication = computed(() => {
 	return workspace.value.applications.find(({ id }) => id === applicationId)
 		?? orderedApplications.value[0]
 })
-const processParticipants = computed({
-	get: () => activeApplication.value?.processParticipants ?? (
-		activeApplication.value?.id === demoApplication.id ? BUSINESS_TRIP_PARTICIPANTS : []
-	),
-	set: (participants) => {
-		if (activeApplication.value) activeApplication.value.processParticipants = participants
-	},
+const selectedVersion = computed(() => activeApplication.value?.versions.find(
+	version => version.number === activeApplication.value?.activeVersion
+))
+const versionKey = computed(() => JSON.stringify([activeApplication.value?.id, selectedVersion.value?.number]))
+const debugSession = computed(() => debugSessions.value[versionKey.value])
+const versionRows = computed(() => [...(activeApplication.value?.versions ?? [])].reverse())
+const versionColumns: QTableProps['columns'] = [
+	{ name: 'number', label: 'Версия', field: 'number', align: 'left' },
+	{ name: 'date', label: 'Создано', field: 'createdAt', format: formatApplicationDate, align: 'left' },
+	{ name: 'note', label: 'Заметка', field: 'note', align: 'left' },
+	{ name: 'select', label: '', field: 'number', align: 'right' },
+]
+const versionDialogOpen = ref(false)
+const versionNote = ref('')
+
+function showVersionDialog() {
+	versionNote.value = ''
+	versionDialogOpen.value = true
+}
+
+function createVersion() {
+	const application = activeApplication.value
+	const source = selectedVersion.value
+	if (!application || !source) return
+	copyVersion(application, source, versionNote.value)
+	application.updatedAt = Date.now()
+	versionDialogOpen.value = false
+}
+
+watch(versionKey, () => {
+	formStage.value = 'submit'
+	contextOverride.value = undefined
+	debugInspectionContext.value = undefined
+	versionDialogOpen.value = false
+	debugDialogOpen.value = false
 })
 const applicationProperties = computed(() => {
 	const application = activeApplication.value
@@ -249,13 +278,13 @@ const applicationProperties = computed(() => {
 	const details = application.id === demoApplication.id
 		? { ...demoApplication, ...application }
 		: application
-	const { author, createdAt, updatedAt, status, version } = details
+	const { author, createdAt, updatedAt, status } = details
 	return [
 		{ label: 'Автор', value: author ?? 'Вы' },
 		{ label: 'Создано', value: formatApplicationDate(createdAt) },
 		{ label: 'Изменено', value: formatApplicationDate(updatedAt) },
 		{ label: 'Статус', value: getAppPublicationStatusLabel(status ?? 0) ?? '—' },
-		{ label: 'Версия', value: version ?? initialApplicationVersion },
+		{ label: 'Версия', value: application.activeVersion },
 	]
 })
 const applicationToDelete = computed(() =>
@@ -271,7 +300,7 @@ const activeApplicationChats = computed(() =>
 	applicationGroups.value.find(({ application }) => application.id === activeApplication.value?.id)
 		?.chats ?? []
 )
-const hasArtifacts = computed(() => activeApplication.value?.id === demoApplication.id)
+const hasArtifacts = computed(() => !!selectedVersion.value?.plan)
 const activeChat = computed(() =>
 	activeApplicationChats.value.find(({ id }) => id === workspace.value.activeChatId)
 )
@@ -292,7 +321,11 @@ const questionContexts = computed<ChatContext[]>(() => {
 	const artifact = openedArtifacts.value.find(({ id }) => id === activeArtifact.value)
 	return artifact ? [artifact] : []
 })
-const questionContextIds = computed(() => questionContexts.value.map(({ id }) => id))
+const questionContextIds = computed(() => {
+	const ids = questionContexts.value.map(({ id }) => id)
+	const app = activeApplication.value
+	return app ? [`application:${app.id}:version:${app.activeVersion}`, ...ids] : ids
+})
 const selectedApplicationId = computed(() =>
 	activeChat.value ? null : activeApplication.value?.id
 )
@@ -435,7 +468,7 @@ function startDebug() {
 		applicationId !== demoApplication.id || !hasArtifacts.value || activeArtifact.value !== 'debug'
 	) return
 
-	debugSession.value ??= { trial: createTrial() }
+	debugSessions.value[versionKey.value] ??= { trial: createTrial() }
 	preferredDebugWidth.value = undefined
 	navigationOpen.value = false
 	artifactsMode.value = 'drawer'
@@ -471,7 +504,7 @@ function saveName() {
 			createdAt: now,
 			updatedAt: now,
 			status: 0,
-			version: initialApplicationVersion,
+			...initialVersions(false, now),
 		}
 		workspace.value.applications.push(application)
 		selectApplication(application)
@@ -544,7 +577,7 @@ function deleteApplication() {
 		workspace.value.activeChatId = null
 	}
 	if (id === demoApplication.id) {
-		debugSession.value = undefined
+		debugSessions.value = {}
 		preferredDebugWidth.value = undefined
 		artifactsMode.value = 'closed'
 		openedArtifacts.value = []
@@ -752,6 +785,23 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 							template(v-if='activeChat') {{ activeChat.title || emptyChatTitle }}
 							template(v-else-if='activeApplication') Свойства приложения
 							template(v-else='') Приложения
+					q-btn-dropdown(
+						v-if='activeChat && activeApplication'
+						flat dense no-caps color='primary'
+						:label='"Версия " + activeApplication.activeVersion'
+					)
+						q-list(dense)
+							q-item(
+								v-for='version in versionRows' :key='version.number'
+								clickable v-close-popup :active='version.number === activeApplication.activeVersion'
+								@click='activeApplication.activeVersion = version.number'
+							)
+								q-item-section Версия {{ version.number }}
+								q-item-section(v-if='version.number === activeApplication.activeVersion' side)
+									q-icon(name='mdi-check' size='16px')
+							q-separator
+							q-item(clickable v-close-popup @click='showVersionDialog')
+								q-item-section Создать версию
 					ArtifactsMenu(
 						v-if='activeChat && hasArtifacts'
 						:icon-only='compact'
@@ -810,8 +860,25 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 					.q-mt-md
 						.row.q-gutter-sm
 							q-btn(unelevated no-caps color='primary' label='Опубликовать')
-							q-btn(outline no-caps color='primary' label='Создать версию')
+							q-btn(outline no-caps color='primary' label='Создать версию' @click='showVersionDialog')
 							q-btn(outline no-caps color='primary' label='Архивировать')
+					q-table.q-mt-md(
+						title='Версии' flat bordered dense hide-bottom row-key='number'
+						:rows='versionRows' :columns='versionColumns' :pagination='{ rowsPerPage: 0 }'
+					)
+						template(v-slot:body-cell-note='cell')
+							q-td(:props='cell')
+								q-input(
+									v-model='cell.row.note' dense borderless autogrow
+									placeholder='Добавить заметку' @change='activeApplication.updatedAt = Date.now()'
+								)
+						template(v-slot:body-cell-select='cell')
+							q-td(:props='cell')
+								span(v-if='cell.row.number === activeApplication.activeVersion') Текущая
+								q-btn(
+									v-else flat dense no-caps color='primary' label='Выбрать'
+									@click='activeApplication.activeVersion = cell.row.number'
+								)
 					q-btn.q-mt-md(
 						v-if='!activeApplicationChats.length'
 						outline no-caps color='primary'
@@ -842,6 +909,22 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 						@open='selectQuestionContext'
 						@clear='clearQuestionContext'
 					)
+	q-dialog(
+		v-model='versionDialogOpen' backdrop-filter='blur(4px) saturate(150%)'
+		aria-labelledby='codex-version-dialog-title'
+	)
+		q-card(v-if='activeApplication && selectedVersion' style='width: 400px')
+			q-btn.close(round color='negative' icon='mdi-close' title='Закрыть' v-close-popup)
+			q-form(@submit='createVersion')
+				q-card-section
+					h2.text-h6.q-my-none#codex-version-dialog-title Создать версию {{ nextVersion(activeApplication) }}
+					.text-caption На основе версии {{ selectedVersion.number }}
+				q-card-section.q-pt-none
+					q-input(v-model='versionNote' outlined autofocus autogrow label='Заметка (необязательно)')
+				q-card-actions(align='right')
+					q-btn(flat no-caps color='primary' label='Отмена' v-close-popup)
+					q-btn(unelevated no-caps color='primary' label='Создать' type='submit')
+
 	q-dialog(
 		v-model='nameDialogOpen'
 		backdrop-filter='blur(4px) saturate(150%)'
@@ -900,8 +983,10 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 			q-card-actions(align='right')
 				q-btn(flat no-caps color='primary' label='Отмена' v-close-popup)
 				q-btn(unelevated no-caps color='primary' label='Запустить отладку' @click='startDebug')
-	Teleport(v-if='openedArtifacts.length && artifactsTarget' :to='artifactsTarget')
+	Teleport(v-if='openedArtifacts.length && artifactsTarget && selectedVersion?.plan' :to='artifactsTarget')
 		ArtifactsPanel(
+			:key='versionKey'
+			:version='selectedVersion'
 			v-show='artifactsVisible'
 			v-model='activeArtifact'
 			:expanded='chatCollapsed'
@@ -916,18 +1001,19 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 					v-if='debugSession && artifactsVisible && activeArtifact === "debug"'
 					v-model:trial='debugSession.trial'
 					v-model:issues='debugSession.issues'
-					v-model:role-rules='debugSession.roleRules'
-					v-model:document-view-roles='debugSession.documentViewRoles'
+					:plan='selectedVersion.plan'
+					v-model:participants='selectedVersion.participants'
+					v-model:document-view-roles='selectedVersion.documentViewRoles'
 					@edit-diagram='openArtifact(diagramArtifact)'
 					@edit-form='openStageForm'
 					@inspection-context='setDebugInspectionContext'
 				)
 			template(v-slot:forms='')
-				ArtifactContent(artifact-id='forms' v-model:selected-stage='formStage')
+				ArtifactContent(:version='selectedVersion' artifact-id='forms' v-model:selected-stage='formStage')
 			template(v-slot:participants='{ artifactId }')
 				ProcessParticipants(
 					v-if='artifactsVisible && activeArtifact === artifactId'
-					v-model='processParticipants'
+					v-model='selectedVersion.participants'
 					:show-role-rules='artifactId === "roles"'
 				)
 			template(v-slot:menu='')

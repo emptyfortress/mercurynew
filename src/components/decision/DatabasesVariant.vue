@@ -124,7 +124,7 @@ q-page.variant-page(padding)
 }
 .variant-section__description,
 .variant-card__description {
-	color: color-mix(in srgb, var(--dark2) 10%, var(--q-secondary));
+	color: color-mix(in srgb, var(--dark2) 25%, var(--q-secondary));
 }
 .variant-section__description {
 	margin-left: 36px;
