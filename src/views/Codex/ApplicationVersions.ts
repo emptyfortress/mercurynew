@@ -2,8 +2,13 @@ import {
 	BUSINESS_TRIP_PARTICIPANTS, BUSINESS_TRIP_PLAN, type ProcessParticipant,
 } from './BusinessTripPlan'
 
+export const DEFAULT_APPLICATION_AUTHOR = 'Орлов П.С.'
+
 export interface ApplicationVersion {
 	number: number
+	sourceVersion?: number
+	label?: string
+	updatedAt?: number
 	status: number
 	author: string
 	createdAt: number
@@ -21,8 +26,47 @@ export interface VersionedApplication {
 	versions: ApplicationVersion[]
 }
 
+interface VersionTreeNode {
+	number: number
+	label: string
+	children: VersionTreeNode[]
+	handler?: () => void
+}
+
+export function buildVersionTree(
+	versions: ApplicationVersion[],
+	onNodeClick?: (node: VersionTreeNode) => void
+) {
+	const roots: VersionTreeNode[] = []
+	const nodes = new Map<number, VersionTreeNode>()
+	const orderedVersions = [...versions].sort((first, second) => first.number - second.number)
+	for (const { number, sourceVersion } of orderedVersions) {
+		const node: VersionTreeNode = {
+			number,
+			label: `версия ${number}`,
+			children: [],
+			handler: () => onNodeClick?.(node),
+		}
+		const parent = sourceVersion === undefined ? undefined : nodes.get(sourceVersion)
+		const siblings = parent?.children ?? roots
+		siblings.push(node)
+		nodes.set(node.number, node)
+	}
+	return roots
+}
+
+function normalizeAuthor(author: string | undefined, fallback: string) {
+	if (author === 'Вы' || author === 'Орлов' || author === 'Орлов Павел Сергеевич') {
+		return DEFAULT_APPLICATION_AUTHOR
+	}
+	return author || fallback
+}
+
 export function initialVersions(
-	demo: boolean, createdAt: number, author = 'Вы', participants?: ProcessParticipant[]
+	demo: boolean,
+	createdAt: number,
+	author = DEFAULT_APPLICATION_AUTHOR,
+	participants?: ProcessParticipant[]
 ) {
 	const first: ApplicationVersion = {
 		number: 1,
@@ -41,11 +85,18 @@ export function migrateVersions(
 	application: VersionedApplication, demoApplication: { id: string; createdAt: number; author: string }
 ) {
 	const demo = application.id === demoApplication.id
-	const author = application.author ?? (demo ? demoApplication.author : 'Вы')
+	const author = normalizeAuthor(
+		application.author,
+		demo ? demoApplication.author : DEFAULT_APPLICATION_AUTHOR
+	)
+	application.author = author
 	if (application.versions?.length) {
 		for (const version of application.versions) {
 			version.status ??= 0
-			version.author ??= version.number === 1 ? author : 'Вы'
+			version.author = normalizeAuthor(
+				version.author,
+				version.number === 1 ? author : DEFAULT_APPLICATION_AUTHOR
+			)
 		}
 		return
 	}
@@ -69,9 +120,12 @@ export function copyVersion(application: VersionedApplication, source: Applicati
 	const snapshot: ApplicationVersion = JSON.parse(JSON.stringify(source))
 	application.versions.push({
 		...snapshot,
+		label: undefined,
+		updatedAt: undefined,
 		status: 0,
-		author: 'Вы',
+		author: DEFAULT_APPLICATION_AUTHOR,
 		number,
+		sourceVersion: source.number,
 		createdAt: Date.now(),
 		note: note.trim(),
 	})
