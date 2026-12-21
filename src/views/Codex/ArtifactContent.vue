@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useRouter } from 'vue-router'
 import AssistantProcessDiagram from '@/components/AssistantProcessDiagram.vue'
 import {
 	TITLES,
@@ -8,10 +9,11 @@ import {
 	getStages,
 	type Stage,
 } from '@/views/Assistent3'
-import type { ArtifactId } from './Artifacts'
+import { diagramArtifact, formsArtifact, type ArtifactId } from './Artifacts'
 import type { ApplicationVersion } from './ApplicationVersions'
 import { diagramLaneLabels } from './BusinessTripPlan'
 
+const router = useRouter()
 const props = defineProps<{ artifactId: ArtifactId; version: ApplicationVersion }>()
 const plan = computed(() => props.version.plan)
 const emit = defineEmits<{ requestDebug: [] }>()
@@ -62,13 +64,25 @@ const trial = computed(() => {
 		:lane-labels='diagramLaneLabels(version.participants)'
 		preview horizontal
 	)
+		template(v-slot:heading-action='')
+			q-btn(
+				outline no-caps color='primary' label='Редактировать'
+				:href='router.resolve({ name: "codex.result", params: { title: diagramArtifact.label } }).href'
+				target='_blank' rel='noopener'
+			)
 	section(v-else-if='artifactId === "forms"')
-		q-select.q-mb-md(
-			v-model='selectedStage'
-			:options='stageOptions'
-			label='Этап'
-			outlined dense emit-value map-options
-		)
+		.row.items-center.no-wrap.q-mb-md
+			q-select.col(
+				v-model='selectedStage'
+				:options='stageOptions'
+				label='Этап'
+				outlined dense emit-value map-options
+			)
+			q-btn.col-auto.q-ml-sm(
+				outline no-caps color='primary' label='Редактировать'
+				:href='router.resolve({ name: "codex.result", params: { title: formsArtifact.label } }).href'
+				target='_blank' rel='noopener'
+			)
 		TripForm(
 			:plan='plan'
 			:stage='selectedStage'
@@ -127,6 +141,7 @@ const trial = computed(() => {
 
 .codex-artifacts__content :deep(.trip-heading) {
 	margin: 4px 0;
+	padding-inline: 20px;
 	font-size: 1rem;
 	font-weight: 600;
 	line-height: 1.5;

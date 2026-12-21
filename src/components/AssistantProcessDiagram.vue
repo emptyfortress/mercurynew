@@ -240,8 +240,10 @@ section(
 	:class='{ "assistant-process_selectable": selectStages, "assistant-process_horizontal": horizontal }'
 	:aria-labelledby='titleId'
 )
-	h3.text-h6.q-mt-none.q-mb-sm(:id='titleId')
-		| {{ selectStages ? 'Схема процесса' : 'Согласование командировки' }}
+	.row.items-center.justify-between.q-mb-sm
+		h3.text-h6.q-my-none(:id='titleId')
+			| {{ selectStages ? 'Схема процесса' : 'Согласование командировки' }}
+		slot(name='heading-action')
 	.assistant-process__canvas(
 		ref='canvas'
 		:class='{ "assistant-process__canvas_focused": focusedStage }'

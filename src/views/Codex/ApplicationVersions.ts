@@ -4,6 +4,8 @@ import {
 
 export interface ApplicationVersion {
 	number: number
+	status: number
+	author: string
 	createdAt: number
 	note: string
 	plan?: typeof BUSINESS_TRIP_PLAN
@@ -13,14 +15,19 @@ export interface ApplicationVersion {
 
 export interface VersionedApplication {
 	id: string
+	author?: string
 	createdAt?: number
 	activeVersion: number
 	versions: ApplicationVersion[]
 }
 
-export function initialVersions(demo: boolean, createdAt: number, participants?: ProcessParticipant[]) {
+export function initialVersions(
+	demo: boolean, createdAt: number, author = 'Вы', participants?: ProcessParticipant[]
+) {
 	const first: ApplicationVersion = {
 		number: 1,
+		status: 0,
+		author,
 		createdAt,
 		note: '',
 		plan: demo ? structuredClone(BUSINESS_TRIP_PLAN) : undefined,
@@ -30,15 +37,24 @@ export function initialVersions(demo: boolean, createdAt: number, participants?:
 	return { activeVersion: 1, versions: [first] }
 }
 
-export function migrateVersions(application: VersionedApplication, demoId: string, demoDate: number) {
-	if (application.versions?.length) return
+export function migrateVersions(
+	application: VersionedApplication, demoApplication: { id: string; createdAt: number; author: string }
+) {
+	const demo = application.id === demoApplication.id
+	const author = application.author ?? (demo ? demoApplication.author : 'Вы')
+	if (application.versions?.length) {
+		for (const version of application.versions) {
+			version.status ??= 0
+			version.author ??= version.number === 1 ? author : 'Вы'
+		}
+		return
+	}
 	const legacy = application as VersionedApplication & {
 		version?: string
 		processParticipants?: ProcessParticipant[]
 	}
-	const demo = application.id === demoId
 	Object.assign(application, initialVersions(
-		demo, application.createdAt ?? (demo ? demoDate : Date.now()), legacy.processParticipants
+		demo, application.createdAt ?? (demo ? demoApplication.createdAt : Date.now()), author, legacy.processParticipants
 	))
 	delete legacy.version
 	delete legacy.processParticipants
@@ -53,6 +69,8 @@ export function copyVersion(application: VersionedApplication, source: Applicati
 	const snapshot: ApplicationVersion = JSON.parse(JSON.stringify(source))
 	application.versions.push({
 		...snapshot,
+		status: 0,
+		author: 'Вы',
 		number,
 		createdAt: Date.now(),
 		note: note.trim(),

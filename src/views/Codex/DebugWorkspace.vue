@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { Ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 import type { TouchPanValue } from 'quasar'
 import AssistantProcessDiagram from '@/components/AssistantProcessDiagram.vue'
@@ -24,13 +25,14 @@ import {
 	type Stage,
 } from '@/views/Assistent3'
 import type { IPlan } from '@/views/Assistent3/TripModel'
-import { formsArtifact, type ChatContext } from './Artifacts'
+import { diagramArtifact, formsArtifact, type ChatContext } from './Artifacts'
 import {
 	BUSINESS_TRIP_ASSIGNEES,
 	diagramLaneLabels,
 	type ProcessParticipant,
 } from './BusinessTripPlan'
 
+const router = useRouter()
 const props = defineProps<{ plan: IPlan }>()
 const STAGE_NODES = {
 	submit: 'request',
@@ -67,7 +69,6 @@ const issues = defineModel<IIssue[]>('issues')
 const participants = defineModel<ProcessParticipant[]>('participants', { required: true })
 const documentViewRoles = defineModel<Record<string, string>>('documentViewRoles', { required: true })
 const emit = defineEmits<{
-	editDiagram: []
 	editForm: [stage: Stage]
 	inspectionContext: [context: ChatContext | undefined]
 }>()
@@ -386,7 +387,8 @@ function act(transition: ITransition) {
 				| {{ showDocumentStates ? 'Скрыть состояния' : 'Показать состояния' }}
 			q-btn(
 				outline no-caps color='primary' label='Редактировать диаграмму'
-				@click='emit("editDiagram")'
+				:href='router.resolve({ name: "codex.result", params: { title: diagramArtifact.label } }).href'
+				target='_blank' rel='noopener'
 			)
 		AssistantProcessDiagram(
 			:lane-labels='diagramLaneLabels(participants)'
@@ -606,6 +608,7 @@ function act(transition: ITransition) {
 
 .codex-debug__dialog :deep(.trip-heading) {
 	margin: 4px 0;
+	padding-inline: 20px;
 	font-size: 1rem;
 	font-weight: 600;
 	line-height: 1.5;

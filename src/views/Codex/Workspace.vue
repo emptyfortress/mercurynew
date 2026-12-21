@@ -35,7 +35,6 @@ interface IApplication extends VersionedApplication {
 	description?: string
 	expanded: boolean
 	pinned?: boolean
-	author?: string
 	createdAt?: number
 	updatedAt?: number
 	status?: number
@@ -168,10 +167,6 @@ const nameDialogMode = ref<keyof typeof nameDialogs>('renameChat')
 const nameDialog = computed(() => nameDialogs[nameDialogMode.value])
 const renameItemId = ref<string>()
 const nameDraft = ref('')
-const applicationEdit = ref<{ applicationId: string; field: ApplicationTextField; value: string }>()
-const applicationTitleEmpty = computed(() =>
-	applicationEdit.value?.field === 'title' && !applicationEdit.value.value.trim()
-)
 const deleteApplicationOpen = ref(false)
 const deleteApplicationId = ref<string>()
 const debugApplicationId = ref<string>()
@@ -193,7 +188,7 @@ useEventListener('keydown', (event) => {
 	navigationOpen.value = !navigationOpen.value
 })
 const workspace = useStorage<IWorkspace>('mercury-codex-workspace-v1', {
-	applications: [{ ...demoApplication, ...initialVersions(true, demoApplicationDate) }],
+	applications: [{ ...demoApplication, ...initialVersions(true, demoApplicationDate, demoApplication.author) }],
 	activeApplicationId: demoApplication.id,
 	activeChatId: null,
 	chats: [
@@ -209,7 +204,7 @@ const workspace = useStorage<IWorkspace>('mercury-codex-workspace-v1', {
 }, undefined, { mergeDefaults: true })
 
 for (const application of workspace.value.applications) {
-	migrateVersions(application, demoApplication.id, demoApplicationDate)
+	migrateVersions(application, demoApplication)
 }
 
 const savedDemoChat = workspace.value.chats.find(({ id }) => id === demoChatId)
@@ -242,29 +237,52 @@ const versionKey = computed(() => JSON.stringify([activeApplication.value?.id, s
 const debugSession = computed(() => debugSessions.value[versionKey.value])
 const versionRows = computed(() => [...(activeApplication.value?.versions ?? [])].reverse())
 const versionColumns: QTableProps['columns'] = [
-	{ name: 'number', label: 'Версия', field: 'number', align: 'left' },
+	{ name: 'number', label: 'Номер', field: 'number', align: 'right', headerStyle: 'width: 1px' },
+	{ name: 'select', label: 'Текущая', field: 'number', align: 'center' },
+	{
+		name: 'status', label: 'Статус', field: 'status', align: 'left',
+		format: status => getAppPublicationStatusLabel(status) ?? '—',
+	},
+	{ name: 'author', label: 'Автор', field: 'author', align: 'left' },
 	{ name: 'date', label: 'Создано', field: 'createdAt', format: formatApplicationDate, align: 'left' },
 	{ name: 'note', label: 'Заметка', field: 'note', align: 'left' },
-	{ name: 'select', label: '', field: 'number', align: 'right' },
+	{ name: 'actions', label: '', field: 'number', align: 'right' },
 ]
 const versionDialogOpen = ref(false)
+const deleteVersionOpen = ref(false)
 const versionNote = ref('')
 
-function showVersionDialog() {
+const sourceNumber = ref<number>()
+
+function showVersionDialog(number = activeApplication.value?.activeVersion) {
+	sourceNumber.value = number
 	versionNote.value = ''
 	versionDialogOpen.value = true
 }
 
 function createVersion() {
 	const application = activeApplication.value
-	const source = selectedVersion.value
+	const source = application?.versions.find(version => version.number === sourceNumber.value)
 	if (!application || !source) return
 	copyVersion(application, source, versionNote.value)
 	application.updatedAt = Date.now()
 	versionDialogOpen.value = false
 }
 
+function deleteCurrentVersion() {
+	const application = activeApplication.value
+	if (!application || !selectedVersion.value || application.versions.length < 2) return
+
+	const remaining = application.versions.filter(version => version.number !== application.activeVersion)
+	delete debugSessions.value[versionKey.value]
+	application.versions = remaining
+	application.activeVersion = Math.max(...remaining.map(version => version.number))
+	application.updatedAt = Date.now()
+	deleteVersionOpen.value = false
+}
+
 watch(versionKey, () => {
+	deleteVersionOpen.value = false
 	formStage.value = 'submit'
 	contextOverride.value = undefined
 	debugInspectionContext.value = undefined
@@ -280,11 +298,11 @@ const applicationProperties = computed(() => {
 		: application
 	const { author, createdAt, updatedAt, status } = details
 	return [
+		{ label: 'Версия', value: application.activeVersion },
 		{ label: 'Автор', value: author ?? 'Вы' },
 		{ label: 'Создано', value: formatApplicationDate(createdAt) },
 		{ label: 'Изменено', value: formatApplicationDate(updatedAt) },
 		{ label: 'Статус', value: getAppPublicationStatusLabel(status ?? 0) ?? '—' },
-		{ label: 'Версия', value: application.activeVersion },
 	]
 })
 const applicationToDelete = computed(() =>
@@ -339,7 +357,6 @@ watch([activeArtifact, artifactsVisible, () => activeChat.value?.id], () => {
 		debugInspectionContext.value = undefined
 	}
 })
-watch(selectedApplicationId, () => saveApplicationEdit())
 
 function getChatApplicationId(chat: IChat) {
 	return chat.applicationId ?? demoApplication.id
@@ -515,49 +532,21 @@ function saveName() {
 	nameDialogOpen.value = false
 }
 
-function getApplicationTextValue(application: IApplication, field: ApplicationTextField) {
-	const edit = applicationEdit.value
-	return edit?.applicationId === application.id && edit.field === field
-		? edit.value
-		: application[field] ?? ''
+function validApplicationTitle(value: string) {
+	return Boolean(value.trim())
 }
 
-function updateApplicationEdit(
-	application: IApplication,
-	field: ApplicationTextField,
-	value: string | number | null
-) {
-	const edit = applicationEdit.value
-	if (edit && (edit.applicationId !== application.id || edit.field !== field)) saveApplicationEdit()
-
-	applicationEdit.value = { applicationId: application.id, field, value: String(value ?? '') }
-}
-
-function saveApplicationEdit(field?: ApplicationTextField) {
-	const edit = applicationEdit.value
-	if (!edit || (field && field !== edit.field)) return
-
-	applicationEdit.value = undefined
-	const application = workspace.value.applications.find(({ id }) => id === edit.applicationId)
-	const value = edit.field === 'title' ? edit.value.trim() : edit.value
-	if (!application || (edit.field === 'title' && !value)) return
-	if (value === (application[edit.field] ?? '')) return
-
-	application[edit.field] = value
+function saveApplicationText(application: IApplication, field: ApplicationTextField, text: string) {
+	const value = field === 'title' ? text.trim() : text
+	if (value === (application[field] ?? '')) return
+	application[field] = value
 	application.updatedAt = Date.now()
 }
 
-function handleApplicationEditKey(field: ApplicationTextField, event: KeyboardEvent) {
-	const edit = applicationEdit.value
-	if (edit?.field !== field || event.isComposing) return
-
-	if (event.key === 'Escape') {
-		event.preventDefault()
-		applicationEdit.value = undefined
-	} else if (event.key === 'Enter' && (edit.field === 'title' || event.ctrlKey || event.metaKey)) {
-		event.preventDefault()
-		if (edit.field !== 'title' || edit.value.trim()) saveApplicationEdit(field)
-	}
+function handlePropertyEnter(event: KeyboardEvent, field: ApplicationTextField, save: () => void) {
+	if (event.isComposing || (field === 'description' && !event.ctrlKey && !event.metaKey)) return
+	event.preventDefault()
+	save()
 }
 
 function confirmDeleteApplication(id: string) {
@@ -800,7 +789,7 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 								q-item-section(v-if='version.number === activeApplication.activeVersion' side)
 									q-icon(name='mdi-check' size='16px')
 							q-separator
-							q-item(clickable v-close-popup @click='showVersionDialog')
+							q-item(clickable v-close-popup @click='showVersionDialog()')
 								q-item-section Создать версию
 					ArtifactsMenu(
 						v-if='activeChat && hasArtifacts'
@@ -836,49 +825,86 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 							h2.codex-workspace__section-title Что нужно настроить?
 							p.q-mt-sm.q-mb-none Опишите задачу для приложения «{{ activeApplication?.title }}».
 				.col.overflow-auto.q-pa-md(v-else-if='activeApplication')
-					dl.codex-workspace__application-properties.q-ma-none
-						template(v-for='field in applicationTextFields' :key='field.key')
-							dt.text-weight-medium.q-pt-sm(:id='"codex-application-" + field.key') {{ field.label }}
-							dd.q-ma-none
-								q-input.codex-workspace__application-edit(
-									:key='activeApplication.id'
-									:model-value='getApplicationTextValue(activeApplication, field.key)'
-									:type='field.key === "description" ? "textarea" : "text"'
-									:autogrow='field.key === "description"'
-									:placeholder='field.placeholder'
-									:aria-labelledby='"codex-application-" + field.key'
-									:error='field.key === "title" && applicationTitleEmpty'
-									error-message='Введите название'
-									outlined dense hide-bottom-space
-									@update:model-value='updateApplicationEdit(activeApplication, field.key, $event)'
-									@blur='saveApplicationEdit(field.key)'
-									@keydown='handleApplicationEditKey(field.key, $event)'
-								)
-						template(v-for='{ label, value } in applicationProperties' :key='label')
-							dt.text-weight-medium {{ label }}
-							dd.q-ma-none {{ value }}
-					.q-mt-md
-						.row.q-gutter-sm
-							q-btn(unelevated no-caps color='primary' label='Опубликовать')
-							q-btn(outline no-caps color='primary' label='Создать версию' @click='showVersionDialog')
-							q-btn(outline no-caps color='primary' label='Архивировать')
-					q-table.q-mt-md(
+					.codex-workspace__application-properties(:key='activeApplication.id')
+						.column.items-start
+							dl.codex-workspace__property-list.q-ma-none
+								template(v-for='field in applicationTextFields' :key='field.key')
+									dt.text-weight-medium {{ field.label }}
+									dd.q-ma-none
+										button.codex-workspace__property-value(type='button' :title='field.label')
+											| {{ activeApplication[field.key] || field.placeholder }}
+											q-popup-edit(
+												:model-value='activeApplication[field.key] ?? ""'
+												:validate='field.key === "title" ? validApplicationTitle : undefined'
+												auto-save fit v-slot='scope'
+												@update:model-value='saveApplicationText(activeApplication, field.key, $event)'
+											)
+												q-input(
+													v-model='scope.value' :label='field.label'
+													:type='field.key === "description" ? "textarea" : "text"'
+													:autogrow='field.key === "description"'
+													:error='field.key === "title" && !validApplicationTitle(scope.value)'
+													error-message='Введите название'
+													dense autofocus hide-bottom-space
+													@keydown.enter='handlePropertyEnter($event, field.key, scope.set)'
+												)
+							q-btn.q-mt-sm(outline dense no-caps size='sm' color='primary' label='Архивировать')
+							q-btn.q-mt-sm(
+								outline dense no-caps size='sm' color='negative' label='Удалить приложение'
+								aria-haspopup='dialog' @click='confirmDeleteApplication(activeApplication.id)'
+							)
+						dl.codex-workspace__property-list.q-ma-none
+							template(v-for='{ label, value } in applicationProperties' :key='label')
+								dt.text-weight-medium {{ label }}
+								dd.q-ma-none {{ value }}
+						.column.q-gutter-y-sm
+							q-btn(outline dense no-caps size='sm' color='primary' label='Создать версию на основе')
+							q-btn(outline dense no-caps size='sm' color='primary' label='Опубликовать')
+							q-btn(
+								outline dense no-caps size='sm' color='negative' label='Удалить версию'
+								:disable='activeApplication.versions.length < 2'
+								@click='deleteVersionOpen = true'
+							)
+					q-table.codex-workspace__versions.q-mt-md(
 						title='Версии' flat bordered dense hide-bottom row-key='number'
 						:rows='versionRows' :columns='versionColumns' :pagination='{ rowsPerPage: 0 }'
 					)
 						template(v-slot:body-cell-note='cell')
 							q-td(:props='cell')
-								q-input(
-									v-model='cell.row.note' dense borderless autogrow
-									placeholder='Добавить заметку' @change='activeApplication.updatedAt = Date.now()'
+								button.codex-workspace__property-value(
+									:key='activeApplication.id' type='button' :title='"Заметка к версии " + cell.row.number'
 								)
+									| {{ cell.row.note || 'Добавить заметку' }}
+									q-popup-edit(
+										v-model='cell.row.note' auto-save fit v-slot='scope'
+										@save='activeApplication.updatedAt = Date.now()'
+									)
+										q-input(
+											v-model='scope.value' label='Заметка' type='textarea' dense autogrow autofocus
+											@keydown.ctrl.enter.prevent='scope.set()' @keydown.meta.enter.prevent='scope.set()'
+										)
 						template(v-slot:body-cell-select='cell')
 							q-td(:props='cell')
-								span(v-if='cell.row.number === activeApplication.activeVersion') Текущая
-								q-btn(
-									v-else flat dense no-caps color='primary' label='Выбрать'
-									@click='activeApplication.activeVersion = cell.row.number'
+								q-checkbox(
+									dense color='primary'
+									:model-value='cell.row.number === activeApplication.activeVersion'
+									:title='"Текущая версия · " + cell.row.number'
+									@update:model-value='activeApplication.activeVersion = cell.row.number'
 								)
+						template(v-slot:body-cell-actions='cell')
+							q-td(:props='cell' auto-width)
+								q-btn(
+									flat round dense size='sm' color='primary' icon='mdi-dots-vertical'
+									:title='"Действия с версией " + cell.row.number' aria-haspopup='menu'
+								)
+									q-menu(auto-close anchor='bottom right' self='top right')
+										q-list(dense role='menu')
+											q-item(clickable role='menuitem')
+												q-item-section Опубликовать
+											q-item(clickable role='menuitem' @click='showVersionDialog(cell.row.number)')
+												q-item-section Создать версию
+											q-item(clickable role='menuitem')
+												q-item-section Архивировать
 					q-btn.q-mt-md(
 						v-if='!activeApplicationChats.length'
 						outline no-caps color='primary'
@@ -913,12 +939,12 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 		v-model='versionDialogOpen' backdrop-filter='blur(4px) saturate(150%)'
 		aria-labelledby='codex-version-dialog-title'
 	)
-		q-card(v-if='activeApplication && selectedVersion' style='width: 400px')
+		q-card(v-if='activeApplication && sourceNumber' style='width: 400px')
 			q-btn.close(round color='negative' icon='mdi-close' title='Закрыть' v-close-popup)
 			q-form(@submit='createVersion')
 				q-card-section
 					h2.text-h6.q-my-none#codex-version-dialog-title Создать версию {{ nextVersion(activeApplication) }}
-					.text-caption На основе версии {{ selectedVersion.number }}
+					.text-caption На основе версии {{ sourceNumber }}
 				q-card-section.q-pt-none
 					q-input(v-model='versionNote' outlined autofocus autogrow label='Заметка (необязательно)')
 				q-card-actions(align='right')
@@ -950,6 +976,17 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 						type='submit'
 						:disable='!nameDraft.trim()'
 					)
+	q-dialog(
+		v-model='deleteVersionOpen' backdrop-filter='blur(4px) saturate(150%)'
+		aria-labelledby='codex-delete-version-title'
+	)
+		q-card(style='width: 400px')
+			q-btn.close(round color='negative' icon='mdi-close' title='Закрыть' v-close-popup)
+			q-card-section
+				.text-h6#codex-delete-version-title Удалить версию {{ selectedVersion?.number }}?
+			q-card-actions(align='right')
+				q-btn(flat no-caps color='primary' label='Отмена' v-close-popup)
+				q-btn(unelevated no-caps color='negative' label='Удалить версию' @click='deleteCurrentVersion')
 	q-dialog(
 		v-model='deleteApplicationOpen'
 		backdrop-filter='blur(4px) saturate(150%)'
@@ -1004,7 +1041,6 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 					:plan='selectedVersion.plan'
 					v-model:participants='selectedVersion.participants'
 					v-model:document-view-roles='selectedVersion.documentViewRoles'
-					@edit-diagram='openArtifact(diagramArtifact)'
 					@edit-form='openStageForm'
 					@inspection-context='setDebugInspectionContext'
 				)
@@ -1051,30 +1087,44 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 	color: var(--dark2);
 }
 
+.codex-workspace__versions :deep(tr:has(.q-checkbox[aria-checked='true'])) {
+	background: var(--selection);
+}
+
 .codex-workspace__application-title :deep(.q-btn__content) {
 	min-width: 0;
 }
 
 .codex-workspace__application-properties {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: 16px 3rem;
+}
+
+.codex-workspace__property-list {
 	display: grid;
+	max-width: min(100%, 32rem);
 	grid-template-columns: max-content minmax(0, 1fr);
-	gap: 12px 24px;
+	gap: 12px 16px;
 	overflow-wrap: anywhere;
 }
 
-.codex-workspace__application-edit :deep(.q-field__control::before) {
-	border-color: transparent;
-}
-
-.codex-workspace__application-edit:not(:focus-within) :deep(.q-field__control::before) {
+.codex-workspace__property-value {
+	max-width: 100%;
+	padding: 0;
+	border: 0;
+	border-bottom: 1px dotted currentColor;
 	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	cursor: pointer;
 }
 
 @media (hover: hover) {
-	.codex-workspace__application-edit:not(:focus-within) :deep(.q-field__control:hover::before) {
-		border-color: var(--my-border-color);
-	}
-
 	.codex-workspace__application-actions {
 		opacity: 0;
 		pointer-events: none;
