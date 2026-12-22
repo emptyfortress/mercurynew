@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { date, type QTableProps } from 'quasar'
+import { date, useQuasar, type QTableProps } from 'quasar'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import MappingDialog from '@/components/MappingDialog.vue'
 import { getAppPublicationStatusLabel } from '@/constants/appPublicationStatuses'
 import ApplicationVersionActions from './ApplicationVersionActions.vue'
 import {
@@ -15,6 +17,7 @@ const emit = defineEmits<{
 	deleteVersion: [number: number]
 	deleteApplication: []
 }>()
+const $q = useQuasar()
 
 const applicationFields = [
 	{ key: 'title', caption: 'Название', label: 'Название приложения', placeholder: 'Указать название' },
@@ -35,6 +38,10 @@ watch(
 )
 const rows = computed(() => [...props.application.versions].reverse())
 const selectedTreeVersion = ref(props.application.activeVersion)
+const publicationDialogOpen = ref(false)
+const publicationMappingOpen = ref(false)
+let versionToPublish: number | undefined
+let publicationDestination: number | undefined
 const versionTree = computed(() => buildVersionTree(props.application.versions))
 const selectedVersion = computed(() =>
 	props.application.versions.find(version => version.number === selectedTreeVersion.value)
@@ -85,6 +92,39 @@ function openVersion(number: number) {
 function setCurrentFromTree(tickedVersions: readonly number[]) {
 	const selected = tickedVersions.find(number => number !== props.application.activeVersion)
 	if (selected !== undefined) props.application.activeVersion = selected
+}
+
+function showPublicationDialog(number: number) {
+	versionToPublish = number
+	publicationDestination = undefined
+	publicationDialogOpen.value = true
+}
+
+function choosePublicationDestination(destination: number) {
+	publicationDestination = destination
+}
+
+function finishPublicationDialog() {
+	if (publicationDestination === 1) completePublication(1)
+	if (publicationDestination === 2) publicationMappingOpen.value = true
+}
+
+function completePublication(status: 1 | 2) {
+	const versions = props.application.versions
+	const version = versions.find(version => version.number === versionToPublish)
+	if (!version || version.status !== 0) return
+
+	if (status === 2) {
+		const publishedVersion = versions.find(version => version.status === 2)
+		if (publishedVersion) publishedVersion.status = 3
+	}
+	version.status = status
+	$q.notify({
+		icon: 'mdi-check-bold',
+		color: 'positive',
+		message: status === 1 ? 'Приложение передано на публикацию!' : 'Приложение опубликовано!',
+		position: 'top',
+	})
 }
 </script>
 
@@ -207,6 +247,7 @@ section.application-properties
 					ApplicationVersionActions(
 						:version='scope.row' :can-delete='rows.length > 1'
 						@delete-version='emit("deleteVersion", $event)'
+						@publish-version='showPublicationDialog'
 						@view-version='openVersion'
 						@create-version='emit("createVersion", $event)'
 					)
@@ -244,10 +285,16 @@ section.application-properties
 					ApplicationVersionActions.application-properties__version-actions(
 						:version='selectedVersion' :can-delete='rows.length > 1'
 						@delete-version='emit("deleteVersion", $event)'
+						@publish-version='showPublicationDialog'
 						@view-version='openVersion'
 						@create-version='emit("createVersion", $event)'
 					)
 	slot
+ConfirmDialog(
+	v-model='publicationDialogOpen' mode='publ'
+	@publish='choosePublicationDestination' @hide='finishPublicationDialog'
+)
+MappingDialog(v-model='publicationMappingOpen' bd='DV-prod' @publish='completePublication(2)')
 </template>
 
 <style scoped lang="scss">
