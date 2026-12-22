@@ -12,23 +12,39 @@ type Card = {
 
 const sections: { title: string; icon: string; description: string; items: Card[] }[] = [
 	{
-		title: 'Карточки', icon: 'mdi-card-text-outline', description: 'Виды документов, их поля, роли, состояния и связи',
+		title: 'Карточки',
+		icon: 'mdi-card-text-outline',
+		description: 'Виды документов, их поля, роли, состояния и связи',
 		items: [
-			{ label: 'Конструктор карточек', icon: 'mdi-card-text-outline', to: '/dvmain/cards', description: ['Виды и поля', 'Роли и права', 'Состояния и переходы', 'Разметки'], featured: true },
+			{
+				label: 'Конструктор карточек',
+				icon: 'mdi-card-text-outline',
+				to: '/dvmain/cards',
+				description: ['Виды и поля', 'Роли и права', 'Состояния и переходы', 'Разметки'],
+				featured: true,
+			},
 			{ label: 'Справочник ссылок', icon: 'mdi-link-variant' },
 		],
 	},
 	{
-		title: 'Папки и поиск', icon: 'mdi-folder-multiple-outline', description: 'Как сотрудник находит документы в Web-клиенте',
+		title: 'Папки и поиск',
+		icon: 'mdi-folder-multiple-outline',
+		description: 'Как сотрудник находит документы в Web-клиенте',
 		items: [
 			{ label: 'Каталог папок', icon: 'mdi-folder-outline', to: '/dvmain/folders' },
 			{ label: 'Конструктор поисковых запросов', icon: 'mdi-magnify', to: '/dvmain/search' },
 			{ label: 'Конструктор представлений', icon: 'mdi-view-column-outline', to: '/dvmain/views' },
-			{ label: 'Справочник типов папок', icon: 'mdi-folder-cog-outline', to: '/dvmain/folder-types' },
+			{
+				label: 'Справочник типов папок',
+				icon: 'mdi-folder-cog-outline',
+				to: '/dvmain/folder-types',
+			},
 		],
 	},
 	{
-		title: 'Web-разметки', icon: 'mdi-view-dashboard-outline', description: 'Как выглядят страницы и формы Web-клиента',
+		title: 'Web-разметки',
+		icon: 'mdi-view-dashboard-outline',
+		description: 'Как выглядят страницы и формы Web-клиента',
 		items: [
 			{ label: 'Рабочая область', icon: 'mdi-view-grid-outline', to: '/dvmain/webframe' },
 			{ label: 'Разметки справочников', icon: 'mdi-format-list-bulleted-square' },
@@ -38,12 +54,22 @@ const sections: { title: string; icon: string; description: string; items: Card[
 		],
 	},
 	{
-		title: 'Согласования и процессы', icon: 'mdi-sitemap-outline', description: 'Как движутся документы',
+		title: 'Согласования и процессы',
+		icon: 'mdi-sitemap-outline',
+		description: 'Как движутся документы',
 		items: [
 			{ label: 'Конструктор согласований', icon: 'handshake', to: '/dvmain/approve' },
 			{ label: 'Мониторинг согласований', icon: 'mdi-monitor-dashboard', status: 'Позднее' },
-			{ label: 'Настройка шаблонов процессов', icon: 'mdi-sitemap-outline', to: '/dvmain/process/constructor' },
-			{ label: 'Мониторинг процессов', icon: 'mdi-monitor-dashboard', to: '/dvmain/process/monitor' },
+			{
+				label: 'Настройка шаблонов процессов',
+				icon: 'mdi-sitemap-outline',
+				to: '/dvmain/process/constructor',
+			},
+			{
+				label: 'Мониторинг процессов',
+				icon: 'mdi-monitor-dashboard',
+				to: '/dvmain/process/monitor',
+			},
 		],
 	},
 ]
@@ -80,6 +106,9 @@ q-page.variant-page(padding)
 							span(v-for='part in item.description' :key='part') {{ part }}
 					span.variant-card__status(v-if='item.status') {{ item.status }}
 					q-icon.variant-card__arrow(v-if='item.to' name='mdi-chevron-right' size='22px')
+
+		.row.justify-center.q-mt-md
+			q-btn(flat dense no-caps label='Показать фон' to='/dvmain')
 </template>
 
 <style scoped lang="scss">
@@ -150,13 +179,16 @@ q-page.variant-page(padding)
 	gap: 12px;
 	min-height: 120px;
 	padding: 16px;
-	border: 1px solid var(--my-border-color);
+	border: 1px solid transparent;
 	border-radius: var(--rad);
-	background: var(--bg-panel);
+	background: #fff;
 	color: inherit;
 	text-decoration: none;
 }
-.variant-card[href]:hover,
+.variant-card[href]:hover {
+	border-color: var(--q-primary);
+	box-shadow: var(--shad);
+}
 .variant-settings:hover {
 	border-color: transparent;
 	background: #fff;
@@ -167,10 +199,6 @@ q-page.variant-page(padding)
 	padding: 0;
 	border-radius: var(--rad);
 	color: var(--icon);
-	background: color-mix(in srgb, var(--bg-panel) 80%, transparent);
-}
-.variant-card:hover .variant-card__icon {
-	background: transparent;
 }
 .variant-card__label {
 	color: var(--q-primary);
@@ -209,12 +237,23 @@ q-page.variant-page(padding)
 	font-weight: 500;
 }
 @media (max-width: 1000px) {
-	.variant-section__items { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	.variant-card_featured { grid-column: span 2; }
+	.variant-section__items {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.variant-card_featured {
+		grid-column: span 2;
+	}
 }
 @media (max-width: 600px) {
-	.variant-section { grid-template-columns: 1fr; gap: 12px; }
-	.variant-section__items { grid-template-columns: 1fr; }
-	.variant-card_featured { grid-column: auto; }
+	.variant-section {
+		grid-template-columns: 1fr;
+		gap: 12px;
+	}
+	.variant-section__items {
+		grid-template-columns: 1fr;
+	}
+	.variant-card_featured {
+		grid-column: auto;
+	}
 }
 </style>
