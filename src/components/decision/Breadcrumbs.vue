@@ -50,7 +50,6 @@ const breadcrumbs = computed(() => {
 				:to='crumb.path'
 			)
 	slot(name='actions')
-	q-btn.variant-link(v-if="route.name === 'decisions'" flat dense no-caps label='Вариант' to='/dvmain/variant')
 </template>
 
 <style scoped lang="scss">
@@ -60,12 +59,6 @@ const breadcrumbs = computed(() => {
 	margin-left: -4rem;
 	font-size: 0.8rem;
 	padding: 4px 15px;
-}
-
-.variant-link {
-	position: absolute;
-	left: 50%;
-	transform: translateX(-50%);
 }
 
 .sdvig {

@@ -1,9 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import background1 from '@/assets/img/bg/var1.png'
-import background3 from '@/assets/img/bg/var3.png'
-import background5 from '@/assets/img/bg/var5.png'
 import KeylineIconsDesk from '@/components/icons/KeylineIconsDesk.vue'
 import LucideBookOpen from '@/components/icons/LucideBookOpen.vue'
 import LucideLayers2 from '@/components/icons/LucideLayers2.vue'
@@ -11,18 +7,6 @@ import LucideLayoutTemplate from '@/components/icons/LucideLayoutTemplate.vue'
 import LucideWorkflow from '@/components/icons/LucideWorkflow.vue'
 
 const router = useRouter()
-
-const selectedBackground = ref(background1)
-const backgroundOpacity = ref(70)
-const backgroundOptions = [
-	{ label: 'Фон 1', value: background1 },
-	{ label: 'Фон 3', value: background3 },
-	{ label: 'Фон 5', value: background5 },
-]
-const backgroundStyle = computed(() => ({
-	'--databases-background': `url('${selectedBackground.value}')`,
-	'--databases-background-opacity': backgroundOpacity.value / 100,
-}))
 
 const sections = [
 	{ id: 0, label: 'Конструктор карточек', to: 'cards' },
@@ -58,34 +42,13 @@ mixin structure-tile(label, to)
 			= label
 		q-icon.database-structure__chevron(name='mdi-chevron-right' size='1.25rem')
 
-q-page.databases(padding :style='backgroundStyle')
+q-page.databases(padding)
 	.databases__content
 		.box.row.items-center
 			h1.databases__title.text-h5.text-weight-medium.q-ma-none
 				q-icon.q-mr-md(name='mdi-database-outline' color='primary' size='1.5rem')
 				|База данных DV-Main
-			.databases__background-controls.row.no-wrap.items-center.q-ml-auto
-				.databases__opacity-control
-					span#databases-opacity-label.databases__opacity-label.text-caption Непрозрачность
-					q-slider(
-						v-model='backgroundOpacity'
-						aria-labelledby='databases-opacity-label'
-						:aria-valuetext="`${backgroundOpacity}%`"
-						:label-value="`${backgroundOpacity}%`"
-						label
-						dense
-					)
-				q-btn-toggle(
-					v-model='selectedBackground'
-					:options='backgroundOptions'
-					color='white'
-					text-color='primary'
-					toggle-color='primary'
-					unelevated
-					dense
-					no-caps
-				)
-			q-btn.system-settings(
+			q-btn.system-settings.q-ml-auto(
 				label='Системные настройки'
 				icon='mdi-cog-outline'
 				icon-right='mdi-chevron-right'
@@ -159,6 +122,9 @@ q-page.databases(padding :style='backgroundStyle')
 
 			// q-separator(spaced='lg')
 
+		.row.justify-center.q-mt-md
+			q-btn(flat dense no-caps label='Убрать фон' to='/dvmain/variant')
+
 		// .container
 			.it.constr(
 				v-for="item in sections",
@@ -170,7 +136,6 @@ q-page.databases(padding :style='backgroundStyle')
 				.process-links(v-if="item.id === 6")
 					router-link(to="/dvmain/process/constructor" @click.stop) Конструктор
 					router-link(to="/dvmain/process/monitor" @click.stop) Мониторинг
-
 </template>
 
 <style scoped lang="scss">
@@ -186,14 +151,14 @@ q-page.databases(padding :style='backgroundStyle')
 	content: '';
 	position: absolute;
 	inset: 0;
-	background-image: var(--databases-background);
+	background-image: url('@/assets/img/bg/var3.png');
 	background-position: center;
 	background-repeat: no-repeat;
 	// background-size: contain;
 	background-size: cover;
 	// mix-blend-mode: multiply;
 	pointer-events: none;
-	opacity: var(--databases-background-opacity);
+	opacity: 0.7;
 }
 
 .databases__content {
@@ -212,23 +177,6 @@ q-page.databases(padding :style='backgroundStyle')
 .databases__title.text-h5 {
 	font-size: calc(1.5rem * var(--databases-font-scale));
 	line-height: calc(2rem * var(--databases-font-scale));
-}
-
-.databases__background-controls {
-	gap: 12px;
-}
-
-.databases__opacity-control {
-	width: 108px;
-	min-width: max-content;
-}
-
-.databases__opacity-label.text-caption {
-	font-size: calc(0.75rem * var(--databases-font-scale));
-}
-
-.databases__opacity-control :deep(.q-slider__text) {
-	font-size: calc(12px * var(--databases-font-scale));
 }
 
 .system-settings {
