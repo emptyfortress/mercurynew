@@ -204,11 +204,6 @@ section.application-properties
 					span(:class='{ "application-properties__published": scope.row.status > 0 }')
 						| {{ statusLabel(scope.row) }}
 				q-td(key='actions' :props='scope' auto-width)
-					q-btn(
-						v-if='scope.row.number === application.activeVersion && scope.row.status > 0'
-						unelevated color='primary' size='sm' label='Просмотр' icon='mdi-eye'
-						@click='openVersion(scope.row.number)'
-					)
 			q-tr(v-if='scope.expand' :key='"details-" + scope.key' :props='scope')
 				q-td(:colspan='scope.cols.length - 1')
 					dl.application-properties__details.application-properties__version-details
