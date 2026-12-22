@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { date, type QTableProps, type QTree } from 'quasar'
+import { date, type QTableProps } from 'quasar'
 import { getAppPublicationStatusLabel } from '@/constants/appPublicationStatuses'
+import ApplicationVersionActions from './ApplicationVersionActions.vue'
 import {
 	DEFAULT_APPLICATION_AUTHOR, buildVersionTree, type ApplicationVersion, type VersionedApplication,
 } from './ApplicationVersions'
@@ -33,14 +34,8 @@ watch(
 	}
 )
 const rows = computed(() => [...props.application.versions].reverse())
-const tree = ref<QTree>()
 const selectedTreeVersion = ref(props.application.activeVersion)
-const versionTree = computed(() =>
-	buildVersionTree(props.application.versions, ({ number, children }) => {
-		const instance = tree.value
-		if (instance && children.length) instance.setExpanded(number, !instance.isExpanded(number))
-	})
-)
+const versionTree = computed(() => buildVersionTree(props.application.versions))
 const selectedVersion = computed(() =>
 	props.application.versions.find(version => version.number === selectedTreeVersion.value)
 )
@@ -125,7 +120,7 @@ section.application-properties
 				dd {{ application.author ?? DEFAULT_APPLICATION_AUTHOR }}
 				dt Создано:
 				dd {{ formatDate(application.createdAt) }}
-		.col-auto.column.items-end.q-gutter-y-xs.q-ml-auto
+		.col-auto.column.items-start.q-gutter-y-xs.q-ml-auto
 			q-btn(
 				flat no-caps color='primary' size='md'
 				icon='mdi-archive-outline' label='Архивировать'
@@ -209,41 +204,49 @@ section.application-properties
 						dt Публикация
 						dd {{ scope.row.status ? statusLabel(scope.row) : '—' }}
 				q-td.application-properties__version-actions(auto-width)
-					.column.q-gutter-y-xs
-						template(v-if='scope.row.status === 0')
-							q-btn(
-								outline color='primary' size='sm' label='Удалить версию'
-								:disable='rows.length < 2' @click='emit("deleteVersion", scope.row.number)'
-							)
-							q-btn(outline color='primary' size='sm' label='Опубликовать')
-						q-btn(v-else outline color='primary' size='sm' label='Просмотреть' @click='openVersion(scope.row.number)')
-						q-btn(outline color='primary' size='sm' label='Создать версию' @click='emit("createVersion", scope.row.number)')
+					ApplicationVersionActions(
+						:version='scope.row' :can-delete='rows.length > 1'
+						@delete-version='emit("deleteVersion", $event)'
+						@view-version='openVersion'
+						@create-version='emit("createVersion", $event)'
+					)
 	q-expansion-item.q-mt-md(icon='mdi-file-tree' label='Дерево версий')
 		.application-properties__tree-layout.q-pa-md
 			q-tree.application-properties__tree(
-				ref='tree' default-expand-all no-selection-unset
-				node-key='number' color='primary' tick-strategy='strict'
+				default-expand-all no-selection-unset
+				node-key='number' color='primary' icon='mdi-chevron-right' tick-strategy='strict'
 				v-model:selected='selectedTreeVersion'
 				:nodes='versionTree' :ticked='[application.activeVersion]'
 				@update:ticked='setCurrentFromTree'
 			)
-			section(v-if='selectedVersion')
+			section.application-properties__tree-version(v-if='selectedVersion')
 				h2.text-subtitle2.q-my-none Свойства версии
-				dl.application-properties__details.application-properties__version-details
-					dt Название
-					dd {{ versionName(selectedVersion) }}
-					dt Описание
-					dd.application-properties__version-note {{ selectedVersion.note || '—' }}
-					dt Создано
-					dd {{ formatDate(selectedVersion.createdAt) }}
-					dt Автор
-					dd {{ selectedVersion.author }}
-					dt Изменено
-					dd {{ formatDate(selectedVersion.updatedAt ?? selectedVersion.createdAt) }}
-					dt Статус
-					dd {{ statusLabel(selectedVersion) }}
-					dt Публикация
-					dd {{ selectedVersion.status ? statusLabel(selectedVersion) : '—' }}
+				.application-properties__tree-version-content.row.items-baseline.q-mt-sm
+					dl.application-properties__details.application-properties__version-details.q-mt-none(
+						class='application-properties__tree-version-properties'
+					)
+						dt Название
+						dd
+							| {{ versionName(selectedVersion) }}
+							span(v-if='selectedVersion.number === application.activeVersion') {{ ' (текущая)' }}
+						dt Описание
+						dd.application-properties__version-note {{ selectedVersion.note || '—' }}
+						dt Создано
+						dd {{ formatDate(selectedVersion.createdAt) }}
+						dt Автор
+						dd {{ selectedVersion.author }}
+						dt Изменено
+						dd {{ formatDate(selectedVersion.updatedAt ?? selectedVersion.createdAt) }}
+						dt Статус
+						dd {{ statusLabel(selectedVersion) }}
+						dt Публикация
+						dd {{ selectedVersion.status ? statusLabel(selectedVersion) : '—' }}
+					ApplicationVersionActions.application-properties__version-actions(
+						:version='selectedVersion' :can-delete='rows.length > 1'
+						@delete-version='emit("deleteVersion", $event)'
+						@view-version='openVersion'
+						@create-version='emit("createVersion", $event)'
+					)
 	slot
 </template>
 
@@ -315,17 +318,30 @@ section.application-properties
 	flex-wrap: wrap;
 	align-items: flex-start;
 	gap: 16px 4rem;
+}
 
-	> section {
-		flex: 1 1 14rem;
-		min-width: 0;
-	}
+.application-properties__tree-version {
+	flex: 1 1 14rem;
+	min-width: 0;
+}
+
+.application-properties__tree-version-content {
+	gap: 12px 4rem;
+}
+
+.application-properties__tree-version-properties {
+	width: fit-content;
+	max-width: min(100%, 24rem);
 }
 
 .application-properties__tree {
 	width: fit-content;
 	min-width: 280px;
 	max-width: 100%;
+
+	:deep(.q-tree__arrow) {
+		scale: 1.25;
+	}
 
 	:deep(.q-tree__node-header:is(:hover, :focus) > .q-focus-helper) {
 		opacity: 0;

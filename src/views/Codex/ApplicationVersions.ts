@@ -30,13 +30,9 @@ interface VersionTreeNode {
 	number: number
 	label: string
 	children: VersionTreeNode[]
-	handler?: () => void
 }
 
-export function buildVersionTree(
-	versions: ApplicationVersion[],
-	onNodeClick?: (node: VersionTreeNode) => void
-) {
+export function buildVersionTree(versions: ApplicationVersion[]) {
 	const roots: VersionTreeNode[] = []
 	const nodes = new Map<number, VersionTreeNode>()
 	const orderedVersions = [...versions].sort((first, second) => first.number - second.number)
@@ -45,7 +41,6 @@ export function buildVersionTree(
 			number,
 			label: `версия ${number}`,
 			children: [],
-			handler: () => onNodeClick?.(node),
 		}
 		const parent = sourceVersion === undefined ? undefined : nodes.get(sourceVersion)
 		const siblings = parent?.children ?? roots
