@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { uid } from 'quasar'
 import type { QInput, QScrollArea } from 'quasar'
 import type { AssistantChatMessage } from '@/types/assistantChat'
@@ -13,6 +13,7 @@ const messageTimeFormat = new Intl.DateTimeFormat('ru-RU', {
 
 const props = defineProps<{
 	compact?: boolean
+	chatId?: string
 	autofocus?: boolean
 	placeholder?: string
 	contextIds?: readonly string[]
@@ -40,6 +41,8 @@ function scrollToLatestMessage() {
 onMounted(() => {
 	if (props.compact) void nextTick(scrollToLatestMessage)
 })
+
+watch(() => props.chatId, scrollToLatestMessage, { flush: 'post' })
 
 function isMessageValid(text: string) {
 	return text.trim().length > 0

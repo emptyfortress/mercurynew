@@ -295,6 +295,13 @@ const hasArtifacts = computed(() => !!selectedVersion.value?.plan)
 const activeChat = computed(() =>
 	activeApplicationChats.value.find(({ id }) => id === workspace.value.activeChatId)
 )
+const floatingChatIds = ref<Record<string, string>>({})
+const floatingChat = computed(() => {
+	const chatId = floatingChatIds.value[activeApplication.value?.id ?? '']
+	return activeChat.value
+		?? activeApplicationChats.value.find(({ id }) => id === chatId)
+		?? activeApplicationChats.value[0]
+})
 const artifactsVisible = computed(() =>
 	hasArtifacts.value && artifactsMode.value !== 'closed'
 )
@@ -320,9 +327,25 @@ const questionContextIds = computed(() => {
 const selectedApplicationId = computed(() =>
 	activeChat.value ? null : activeApplication.value?.id
 )
+const versionsContextEnabled = ref(true)
+const versionsContext = computed<ChatContext | undefined>(() => {
+	const applicationId = selectedApplicationId.value
+	if (applicationId) {
+		return { id: `application:${applicationId}:versions`, label: 'Версии', icon: 'mdi-layers-outline' }
+	}
+})
+const versionsContexts = computed(() =>
+	versionsContextEnabled.value && versionsContext.value ? [versionsContext.value] : []
+)
+const floatingQuestionContextIds = computed(() =>
+	selectedApplicationId.value
+		? versionsContexts.value.map(({ id }) => id)
+		: questionContextIds.value
+)
 
 watch(() => activeApplication.value?.id, () => {
 	artifactsMode.value = 'closed'
+	versionsContextEnabled.value = true
 })
 watch([activeArtifact, artifactsVisible, () => activeChat.value?.id], () => {
 	contextOverride.value = undefined
@@ -546,6 +569,37 @@ function createChat(application: IApplication) {
 	focusChatId.value = chat.id
 	historyOpen.value = false
 	selectChat(chat)
+}
+
+function selectFloatingChat(chat: IChat) {
+	floatingChatIds.value[getChatApplicationId(chat)] = chat.id
+}
+
+function rememberFloatingChat(open: boolean) {
+	if (open && selectedApplicationId.value && floatingChat.value) {
+		selectFloatingChat(floatingChat.value)
+	}
+}
+
+function createFloatingChat() {
+	if (!activeApplication.value) return
+	const chat = addChat(activeApplication.value)
+	selectFloatingChat(chat)
+	return chat
+}
+
+function getOrCreateFloatingChat() {
+	return floatingChat.value ?? createFloatingChat()
+}
+
+function updateFloatingChatDraft(draft: string) {
+	const chat = draft ? getOrCreateFloatingChat() : floatingChat.value
+	if (chat) chat.draft = draft
+}
+
+function updateFloatingChatMessages(messages: AssistantChatMessage[]) {
+	const chat = getOrCreateFloatingChat()
+	if (chat) updateMessages(chat, messages)
 }
 
 function updateMessages(chat: IChat, messages: AssistantChatMessage[]) {
@@ -797,16 +851,53 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 						@click='showNameDialog("createApplication")'
 					)
 		AssistantChatFab(
-			v-if='chatCollapsed && artifactsVisible && activeChat'
-			:key='activeArtifact'
-			:messages='activeChat.messages'
-			:context-ids='questionContextIds'
-			v-model:draft='activeChat.draft'
-			@update:messages='updateMessages(activeChat, $event)'
+			v-if='selectedApplicationId || (chatCollapsed && artifactsVisible && activeChat)'
+			:key='selectedApplicationId ?? activeArtifact'
+			:chat-id='floatingChat?.id'
+			:messages='floatingChat?.messages ?? []'
+			:context-ids='floatingQuestionContextIds'
+			:draft='floatingChat?.draft ?? ""'
+			@update:open='rememberFloatingChat'
+			@update:draft='updateFloatingChatDraft'
+			@update:messages='updateFloatingChatMessages'
 		)
-			template(v-slot:composer-context='')
+			template(v-if='selectedApplicationId' v-slot:chat-selector='')
+				q-btn.codex-workspace__floating-chat-selector.col(
+					outline dense no-caps color='primary'
+					:title='floatingChat?.title || emptyChatTitle' aria-haspopup='menu'
+				)
+					.row.items-center.no-wrap.full-width.q-px-sm
+						span.col.ellipsis.text-left {{ floatingChat?.title || emptyChatTitle }}
+						q-icon.col-auto.q-ml-xs(name='mdi-chevron-down' size='16px')
+					q-menu(fit separate-close-popup max-height='16rem' role='menu')
+						q-list(dense)
+							q-item(
+								v-for='chat in activeApplicationChats'
+								:key='chat.id' clickable v-close-popup role='menuitemradio'
+								:aria-checked='chat.id === floatingChat?.id'
+								@click='selectFloatingChat(chat)'
+							)
+								q-item-section
+									q-item-label(lines='1') {{ chat.title || emptyChatTitle }}
+								q-item-section(v-if='chat.id === floatingChat?.id' side)
+									q-icon(name='mdi-check' size='16px' color='primary')
+							q-separator(v-if='activeApplicationChats.length')
+							q-item(clickable v-close-popup role='menuitem' @click='createFloatingChat')
+								q-item-section Создать чат
+			template(v-if='selectedApplicationId || hasArtifacts' v-slot:composer-context='')
 				.row.items-center.no-wrap.q-gutter-x-xs
 					ArtifactsMenu(
+						v-if='versionsContext'
+						context-picker :contexts='versionsContexts'
+						@clear='versionsContextEnabled = false'
+					)
+						template(v-slot:menu-items='')
+							q-item(clickable role='menuitem' @click='versionsContextEnabled = true')
+								q-item-section(avatar)
+									q-icon(:name='versionsContext.icon' color='primary' size='20px')
+								q-item-section {{ versionsContext.label }}
+					ArtifactsMenu(
+						v-else
 						context-picker allow-context-change
 						:icon-only='questionContexts.length > 0'
 						:contexts='questionContexts'
@@ -1023,7 +1114,8 @@ q-page.codex-workspace(:style-fn='getWorkspaceStyle')
 	line-height: 1.5;
 }
 
-.codex-workspace__chat-heading {
+.codex-workspace__chat-heading,
+.codex-workspace__floating-chat-selector {
 	min-width: 0;
 }
 

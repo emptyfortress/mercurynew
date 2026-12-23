@@ -10,7 +10,6 @@ const emit = defineEmits<{
 	createVersion: [number: number]
 	deleteVersion: [number: number]
 	publishVersion: [number: number]
-	viewVersion: [number: number]
 }>()
 </script>
 
@@ -25,10 +24,6 @@ const emit = defineEmits<{
 			outline color='primary' size='sm' label='Опубликовать'
 			@click='emit("publishVersion", version.number)'
 		)
-	q-btn(
-		v-else outline color='primary' size='sm' label='Просмотреть'
-		@click='emit("viewVersion", version.number)'
-	)
 	q-btn(
 		outline color='primary' size='sm' label='Создать версию'
 		@click='emit("createVersion", version.number)'

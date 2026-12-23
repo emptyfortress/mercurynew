@@ -26,30 +26,6 @@ export interface VersionedApplication {
 	versions: ApplicationVersion[]
 }
 
-interface VersionTreeNode {
-	number: number
-	label: string
-	children: VersionTreeNode[]
-}
-
-export function buildVersionTree(versions: ApplicationVersion[]) {
-	const roots: VersionTreeNode[] = []
-	const nodes = new Map<number, VersionTreeNode>()
-	const orderedVersions = [...versions].sort((first, second) => first.number - second.number)
-	for (const { number, sourceVersion } of orderedVersions) {
-		const node: VersionTreeNode = {
-			number,
-			label: `версия ${number}`,
-			children: [],
-		}
-		const parent = sourceVersion === undefined ? undefined : nodes.get(sourceVersion)
-		const siblings = parent?.children ?? roots
-		siblings.push(node)
-		nodes.set(node.number, node)
-	}
-	return roots
-}
-
 function normalizeAuthor(author: string | undefined, fallback: string) {
 	if (author === 'Вы' || author === 'Орлов' || author === 'Орлов Павел Сергеевич') {
 		return DEFAULT_APPLICATION_AUTHOR

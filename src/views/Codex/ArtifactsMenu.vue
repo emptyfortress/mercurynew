@@ -59,25 +59,26 @@ q-btn(
 		:self='contextPicker ? "bottom left" : undefined'
 	)
 		q-list.codex-artifacts-menu(dense padding role='menu')
-			template(v-for='(group, index) in menuGroups' :key='group.items[0].id')
-				q-separator.q-my-xs(v-if='index > 0')
-				q-item-label.q-pb-xs.text-caption.text-weight-light.text-uppercase(
-					v-if='group.title'
-					header
-				)
-					| {{ group.title }}
-				q-item(
-					v-for='artifact in group.items'
-					:key='artifact.id'
-					clickable
-					role='menuitem'
-					@click='emit("open", artifact)'
-				)
-					q-item-section(avatar)
-						q-icon(v-if='!contextPicker && artifact.id === "debug"' color='primary' size='20px')
-							IconParkOutlinePlay
-						q-icon(v-else :name='artifact.icon' color='primary' size='20px')
-					q-item-section {{ artifact.label }}
+			slot(name='menu-items')
+				template(v-for='(group, index) in menuGroups' :key='group.items[0].id')
+					q-separator.q-my-xs(v-if='index > 0')
+					q-item-label.q-pb-xs.text-caption.text-weight-light.text-uppercase(
+						v-if='group.title'
+						header
+					)
+						| {{ group.title }}
+					q-item(
+						v-for='artifact in group.items'
+						:key='artifact.id'
+						clickable
+						role='menuitem'
+						@click='emit("open", artifact)'
+					)
+						q-item-section(avatar)
+							q-icon(v-if='!contextPicker && artifact.id === "debug"' color='primary' size='20px')
+								IconParkOutlinePlay
+							q-icon(v-else :name='artifact.icon' color='primary' size='20px')
+						q-item-section {{ artifact.label }}
 			template(v-if='!contextPicker')
 				q-separator.q-my-xs
 				q-item(clickable role='menuitem' @click='emit("open", createArtifactTab)')

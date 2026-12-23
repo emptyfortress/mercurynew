@@ -4,7 +4,7 @@ import AssistantChat from '@/components/AssistantChat.vue'
 import RiChatAi4Line from '@/components/icons/RiChatAi4Line.vue'
 import type { AssistantChatMessage } from '@/types/assistantChat'
 
-defineProps<{ contextIds?: readonly string[] }>()
+defineProps<{ chatId?: string; contextIds?: readonly string[] }>()
 const open = defineModel<boolean>('open', { default: false })
 const messages = defineModel<AssistantChatMessage[]>('messages', { required: true })
 const draft = defineModel<string>('draft', { required: true })
@@ -25,10 +25,12 @@ q-page-sticky.z-fab(position='bottom-right' :offset='[24, 24]')
 			role='dialog' :aria-labelledby='titleId'
 		)
 			.assistant-chat-menu.column.no-wrap
-				h3.text-subtitle1.text-weight-medium.q-ma-none.q-pa-md.col-auto(:id='titleId')
-					| ИИ-чат
+				.row.items-center.no-wrap.q-gutter-x-sm.q-pa-md.col-auto
+					h3.text-subtitle1.text-weight-medium.q-my-none.col-auto(:id='titleId') ИИ-чат
+					slot(name='chat-selector')
 				AssistantChat.col(
 					compact
+					:chat-id='chatId'
 					v-model:messages='messages'
 					v-model:draft='draft'
 					:context-ids='contextIds'

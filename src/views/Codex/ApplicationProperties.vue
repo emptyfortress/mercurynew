@@ -6,7 +6,7 @@ import MappingDialog from '@/components/MappingDialog.vue'
 import { getAppPublicationStatusLabel } from '@/constants/appPublicationStatuses'
 import ApplicationVersionActions from './ApplicationVersionActions.vue'
 import {
-	DEFAULT_APPLICATION_AUTHOR, buildVersionTree, type ApplicationVersion, type VersionedApplication,
+	DEFAULT_APPLICATION_AUTHOR, type ApplicationVersion, type VersionedApplication,
 } from './ApplicationVersions'
 
 const props = defineProps<{
@@ -37,32 +37,24 @@ watch(
 	}
 )
 const rows = computed(() => [...props.application.versions].reverse())
-const selectedTreeVersion = ref(props.application.activeVersion)
+const decisionsDialogOpen = ref(false)
 const publicationDialogOpen = ref(false)
 const publicationMappingOpen = ref(false)
 let versionToPublish: number | undefined
 let publicationDestination: number | undefined
-const versionTree = computed(() => buildVersionTree(props.application.versions))
-const selectedVersion = computed(() =>
-	props.application.versions.find(version => version.number === selectedTreeVersion.value)
-)
-watch(selectedVersion, (version) => {
-	if (!version) selectedTreeVersion.value = props.application.activeVersion
-})
 const columns: QTableProps['columns'] = [
 	{ name: 'expand', label: '', field: 'number', align: 'left', headerStyle: 'width: 1px' },
-	{ name: 'version', label: 'Версия', field: 'number', align: 'left' },
 	{
-		name: 'current',
-		label: 'Текущая',
+		name: 'version',
+		label: 'Версия',
 		field: 'number',
-		align: 'center',
-		headerStyle: 'width: 220px; min-width: 220px',
+		align: 'left',
+		headerStyle: 'width: 350px; min-width: 350px',
 	},
+	{ name: 'status', label: 'Статус', field: 'status', align: 'center' },
 	{ name: 'created', label: 'Создано', field: 'createdAt', align: 'left' },
 	{ name: 'author', label: 'Автор', field: 'author', align: 'left' },
 	{ name: 'modified', label: 'Изменено', field: 'updatedAt', align: 'left' },
-	{ name: 'status', label: 'Статус', field: 'status', align: 'center' },
 	{ name: 'actions', label: '', field: 'number', align: 'right', headerStyle: 'width: 1px' },
 ]
 
@@ -87,11 +79,6 @@ function saveVersionField(version: ApplicationVersion, field: 'label' | 'note', 
 function openVersion(number: number) {
 	props.application.activeVersion = number
 	if (!expanded.value.includes(number)) expanded.value = [...expanded.value, number]
-}
-
-function setCurrentFromTree(tickedVersions: readonly number[]) {
-	const selected = tickedVersions.find(number => number !== props.application.activeVersion)
-	if (selected !== undefined) props.application.activeVersion = selected
 }
 
 function showPublicationDialog(number: number) {
@@ -188,21 +175,15 @@ section.application-properties
 						:title='scope.expand ? "Свернуть свойства версии" : "Раскрыть свойства версии"'
 						:aria-expanded='scope.expand' @click='scope.expand = !scope.expand'
 					)
-				q-td(key='version' :props='scope' auto-width)
+				q-td(key='version' :props='scope')
 					.text-weight-bold {{ versionName(scope.row) }}
-				q-td(key='current' :props='scope')
-					q-checkbox(
-						dense color='primary' title='Выбрать текущую версию'
-						:model-value='scope.row.number === application.activeVersion'
-						@update:model-value='$event && (application.activeVersion = scope.row.number)'
-					)
+				q-td(key='status' :props='scope')
+					span(:class='{ "application-properties__published": scope.row.status > 0 }')
+						| {{ statusLabel(scope.row) }}
 				q-td(key='created' :props='scope') {{ formatDate(scope.row.createdAt) }}
 				q-td(key='author' :props='scope') {{ scope.row.author }}
 				q-td(key='modified' :props='scope')
 					| {{ formatDate(scope.row.updatedAt ?? scope.row.createdAt) }}
-				q-td(key='status' :props='scope')
-					span(:class='{ "application-properties__published": scope.row.status > 0 }')
-						| {{ statusLabel(scope.row) }}
 				q-td(key='actions' :props='scope' auto-width)
 			q-tr(v-if='scope.expand' :key='"details-" + scope.key' :props='scope')
 				q-td(:colspan='scope.cols.length - 1')
@@ -243,48 +224,29 @@ section.application-properties
 						:version='scope.row' :can-delete='rows.length > 1'
 						@delete-version='emit("deleteVersion", $event)'
 						@publish-version='showPublicationDialog'
-						@view-version='openVersion'
 						@create-version='emit("createVersion", $event)'
 					)
-	q-expansion-item.q-mt-md(icon='mdi-file-tree' label='Дерево версий')
-		.application-properties__tree-layout.q-pa-md
-			q-tree.application-properties__tree(
-				default-expand-all no-selection-unset
-				node-key='number' color='primary' icon='mdi-chevron-right' tick-strategy='strict'
-				v-model:selected='selectedTreeVersion'
-				:nodes='versionTree' :ticked='[application.activeVersion]'
-				@update:ticked='setCurrentFromTree'
-			)
-			section.application-properties__tree-version(v-if='selectedVersion')
-				h2.text-subtitle2.q-my-none Свойства версии
-				.application-properties__tree-version-content.row.items-baseline.q-mt-sm
-					dl.application-properties__details.application-properties__version-details.q-mt-none(
-						class='application-properties__tree-version-properties'
-					)
-						dt Название
-						dd
-							| {{ versionName(selectedVersion) }}
-							span(v-if='selectedVersion.number === application.activeVersion') {{ ' (текущая)' }}
-						dt Описание
-						dd.application-properties__version-note {{ selectedVersion.note || '—' }}
-						dt Создано
-						dd {{ formatDate(selectedVersion.createdAt) }}
-						dt Автор
-						dd {{ selectedVersion.author }}
-						dt Изменено
-						dd {{ formatDate(selectedVersion.updatedAt ?? selectedVersion.createdAt) }}
-						dt Статус
-						dd {{ statusLabel(selectedVersion) }}
-						dt Публикация
-						dd {{ selectedVersion.status ? statusLabel(selectedVersion) : '—' }}
-					ApplicationVersionActions.application-properties__version-actions(
-						:version='selectedVersion' :can-delete='rows.length > 1'
-						@delete-version='emit("deleteVersion", $event)'
-						@publish-version='showPublicationDialog'
-						@view-version='openVersion'
-						@create-version='emit("createVersion", $event)'
-					)
+	q-btn.q-mt-md.q-mr-sm(
+		outline no-caps color='primary' label='Принятые решения'
+		@click='decisionsDialogOpen = true'
+	)
 	slot
+q-dialog(v-model='decisionsDialogOpen' backdrop-filter='blur(4px) saturate(150%)')
+	q-card(style='width: 400px')
+		q-btn.close(round color='negative' icon='mdi-close' v-close-popup)
+		q-card-section
+			.text-h6 Принятые решения
+		q-card-section
+			ul.q-my-none.q-pl-md
+				li Дерево версий слишком сложно, решили отказаться.
+				li От текущей версии решили отказаться.
+				li Можно редактировать любую версию, выбрав её в селекторе или указав в промте.
+				li.
+					История чата не привязана к конкретной версии. Пользователь может создать новый чат
+					и в нем редактировать выбранную версию, если хочет.
+				li Описание версии очень полезно.
+		q-card-actions(align='right')
+			q-btn(unelevated no-caps color='primary' label='Понятно' v-close-popup)
 ConfirmDialog(
 	v-model='publicationDialogOpen' mode='publ'
 	@publish='choosePublicationDestination' @hide='finishPublicationDialog'
@@ -353,60 +315,6 @@ MappingDialog(v-model='publicationMappingOpen' bd='DV-prod' @publish='completePu
 	dt {
 		color: #666;
 	}
-}
-
-.application-properties__tree-layout {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: flex-start;
-	gap: 16px 4rem;
-}
-
-.application-properties__tree-version {
-	flex: 1 1 14rem;
-	min-width: 0;
-}
-
-.application-properties__tree-version-content {
-	gap: 12px 4rem;
-}
-
-.application-properties__tree-version-properties {
-	width: fit-content;
-	max-width: min(100%, 24rem);
-}
-
-.application-properties__tree {
-	width: fit-content;
-	min-width: 280px;
-	max-width: 100%;
-
-	:deep(.q-tree__arrow) {
-		scale: 1.25;
-	}
-
-	:deep(.q-tree__node-header:is(:hover, :focus) > .q-focus-helper) {
-		opacity: 0;
-	}
-
-	:deep(.q-tree__node-header:focus-visible) {
-		outline: 2px solid var(--q-primary);
-		outline-offset: -2px;
-	}
-
-	:deep(.q-tree__node--selected) {
-		background-color: hsl(205 31% 78% / 1);
-	}
-
-	@media (hover: hover) {
-		:deep(.q-tree__node--link:not(.q-tree__node--selected):hover) {
-			background-color: var(--bg-panel);
-		}
-	}
-}
-
-.application-properties__version-note {
-	white-space: pre-wrap;
 }
 
 .application-properties__current > td {
