@@ -113,6 +113,12 @@ const router = createRouter({
 			meta: { toolbar: false, back: false, count: 0, save: false, breadcrumbs: true },
 		},
 		{
+			path: '/dvmain/yuzdo-operators',
+			name: 'yuzdoOperators',
+			component: () => import('@/views/YuzdoOperators.vue'),
+			meta: { toolbar: false, back: false, count: 0, save: false, breadcrumbs: true },
+		},
+		{
 			path: '/dvmain/process',
 			name: 'processHome',
 			component: () => import('@/views/Process.vue'),

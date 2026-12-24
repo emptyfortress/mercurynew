@@ -2,6 +2,7 @@ export const BREADCRUMB_OVERRIDES: Record<string, string> = {
 	'folder-types': 'Типы папок',
 	dvmain: 'Конструкторы и справочники',
 	numerators: 'Нумераторы',
+	'yuzdo-operators': 'Операторы ЮЗДО',
 	projects: 'Проекты',
 	cards: 'Конструктор карточек',
 	folders: 'Каталог папок',

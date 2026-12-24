@@ -154,6 +154,10 @@ const title = computed(() => {
 		return 'Конструктор правил нумерации'
 	}
 
+	if (route.name === 'yuzdoOperators') {
+		return 'Операторы ЮЗДО'
+	}
+
 	if (route.name === 'contractApprovalWorkflow') {
 		return 'Процессы'
 	}

@@ -5,6 +5,7 @@ import LucideBookOpen from '@/components/icons/LucideBookOpen.vue'
 import LucideLayers2 from '@/components/icons/LucideLayers2.vue'
 import LucideLayoutTemplate from '@/components/icons/LucideLayoutTemplate.vue'
 import LucideWorkflow from '@/components/icons/LucideWorkflow.vue'
+import MdiEmailSealOutline from '@/components/icons/MdiEmailSealOutline.vue'
 
 const router = useRouter()
 
@@ -58,18 +59,24 @@ q-page.databases(padding)
 				no-caps
 			)
 		section.database-structure
-			section.database-structure__group_cards.q-mb-md
-				h2.database-structure__title.row.no-wrap.items-center.text-h6.q-ma-none
-					LucideLayoutTemplate.database-structure__title-icon(aria-hidden='true')
-					router-link.database-structure__link(
-						:to="{ name: 'Emp', params: { constructorId: 'cards' } }"
-					) Конструктор карточек
-				ul.database-structure__list.database-structure__list_inline.text-secondary
-					li Виды и поля
-					li Роли и права
-					li Состояния и переходы
-					li Разметки
-				q-icon.database-structure__chevron(name='mdi-chevron-right' size='1.25rem')
+			.database-structure__top.q-mb-md
+				section.database-structure__group_link.database-structure__group_cards
+					h2.database-structure__title.row.no-wrap.items-center.text-h6.q-ma-none
+						LucideLayoutTemplate.database-structure__title-icon(aria-hidden='true')
+						router-link.database-structure__link(
+							:to="{ name: 'Emp', params: { constructorId: 'cards' } }"
+						) Конструктор карточек
+					ul.database-structure__list.database-structure__list_inline.text-secondary
+						li Виды и поля
+						li Роли и права
+						li Состояния и переходы
+						li Разметки
+					q-icon.database-structure__chevron(name='mdi-chevron-right' size='1.25rem')
+				section.database-structure__group_link
+					h2.database-structure__title.row.no-wrap.items-center.text-h6.q-ma-none
+						MdiEmailSealOutline.database-structure__title-icon(aria-hidden='true')
+						router-link.database-structure__link(to='/dvmain/yuzdo-operators') Операторы ЮЗДО
+					q-icon.database-structure__chevron(name='mdi-chevron-right' size='1.25rem')
 
 			.database-structure__columns
 				section.database-structure__group_workspace
@@ -188,6 +195,7 @@ q-page.databases(padding)
 	margin: 0 auto;
 }
 
+.database-structure__top,
 .database-structure__columns {
 	display: grid;
 	grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1.1fr);
@@ -201,6 +209,12 @@ q-page.databases(padding)
 }
 
 .database-structure__group_cards {
+	@media (width > 50rem) {
+		grid-column: span 2;
+	}
+}
+
+.database-structure__group_link {
 	position: relative;
 	isolation: isolate;
 	border: 1px solid var(--my-border-color);
@@ -375,6 +389,7 @@ q-page.databases(padding)
 }
 
 @media (max-width: 50rem) {
+	.database-structure__top,
 	.database-structure__columns {
 		grid-template-columns: 1fr;
 	}

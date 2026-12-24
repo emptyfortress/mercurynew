@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import type { Component } from 'vue'
 import LucideHandshake from '@/components/icons/LucideHandshake.vue'
+import MdiEmailSealOutline from '@/components/icons/MdiEmailSealOutline.vue'
 
 type Card = {
 	label: string
-	icon: string
+	icon: string | Component
 	to?: string
 	description?: string[]
 	featured?: boolean
@@ -22,6 +24,11 @@ const sections: { title: string; icon: string; description: string; items: Card[
 				to: '/dvmain/cards',
 				description: ['Виды и поля', 'Роли и права', 'Состояния и переходы', 'Разметки'],
 				featured: true,
+			},
+			{
+				label: 'Операторы ЮЗДО',
+				icon: MdiEmailSealOutline,
+				to: '/dvmain/yuzdo-operators',
 			},
 			{ label: 'Справочник ссылок', icon: 'mdi-link-variant' },
 		],
@@ -58,7 +65,7 @@ const sections: { title: string; icon: string; description: string; items: Card[
 		icon: 'mdi-sitemap-outline',
 		description: 'Как движутся документы',
 		items: [
-			{ label: 'Конструктор согласований', icon: 'handshake', to: '/dvmain/approve' },
+			{ label: 'Конструктор согласований', icon: LucideHandshake, to: '/dvmain/approve' },
 			{ label: 'Мониторинг согласований', icon: 'mdi-monitor-dashboard', status: 'Позднее' },
 			{
 				label: 'Настройка шаблонов процессов',
@@ -98,8 +105,8 @@ q-page.variant-page(padding)
 					:to='item.to'
 					:class='{ "variant-card_featured": item.featured, "variant-card_inactive": !item.to }'
 				)
-					q-icon.variant-card__icon(:name='item.icon === "handshake" ? undefined : item.icon' size='28px')
-						LucideHandshake(v-if='item.icon === "handshake"')
+					q-icon.variant-card__icon(:name='typeof item.icon === "string" ? item.icon : undefined' size='28px')
+						component(v-if='typeof item.icon !== "string"' :is='item.icon')
 					.variant-card__body
 						.variant-card__label {{ item.label }}
 						.variant-card__description(v-if='item.description')
@@ -217,7 +224,7 @@ q-page.variant-page(padding)
 	color: var(--dark2);
 }
 .variant-card_featured {
-	grid-column: span 4;
+	grid-column: span 3;
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr);
 	align-content: center;
