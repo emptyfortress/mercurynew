@@ -6,7 +6,9 @@ import MappingDialog from '@/components/MappingDialog.vue'
 import { getAppPublicationStatusLabel } from '@/constants/appPublicationStatuses'
 import ApplicationVersionActions from './ApplicationVersionActions.vue'
 import {
-	DEFAULT_APPLICATION_AUTHOR, type ApplicationVersion, type VersionedApplication,
+	DEFAULT_APPLICATION_AUTHOR,
+	type ApplicationVersion,
+	type VersionedApplication,
 } from './ApplicationVersions'
 
 const props = defineProps<{
@@ -20,7 +22,12 @@ const emit = defineEmits<{
 const $q = useQuasar()
 
 const applicationFields = [
-	{ key: 'title', caption: 'Название', label: 'Название приложения', placeholder: 'Указать название' },
+	{
+		key: 'title',
+		caption: 'Название',
+		label: 'Название приложения',
+		placeholder: 'Указать название',
+	},
 	{
 		key: 'description',
 		caption: 'Описание',
@@ -58,9 +65,11 @@ const columns: QTableProps['columns'] = [
 	{ name: 'actions', label: '', field: 'number', align: 'right', headerStyle: 'width: 1px' },
 ]
 
-const formatDate = (timestamp?: number) => timestamp ? date.formatDate(timestamp, 'DD.MM.YY HH:mm') : '—'
+const formatDate = (timestamp?: number) =>
+	timestamp ? date.formatDate(timestamp, 'DD.MM.YY HH:mm') : '—'
 const versionName = (version: ApplicationVersion) => version.label || `Версия ${version.number}`
-const statusLabel = (version: ApplicationVersion) => getAppPublicationStatusLabel(version.status) ?? '—'
+const statusLabel = (version: ApplicationVersion) =>
+	getAppPublicationStatusLabel(version.status) ?? '—'
 const validTitle = (value: string) => Boolean(value.trim())
 
 function saveApplicationField(field: 'title' | 'description', text: string) {
@@ -98,11 +107,11 @@ function finishPublicationDialog() {
 
 function completePublication(status: 1 | 2) {
 	const versions = props.application.versions
-	const version = versions.find(version => version.number === versionToPublish)
+	const version = versions.find((version) => version.number === versionToPublish)
 	if (!version || version.status !== 0) return
 
 	if (status === 2) {
-		const publishedVersion = versions.find(version => version.status === 2)
+		const publishedVersion = versions.find((version) => version.status === 2)
 		if (publishedVersion) publishedVersion.status = 3
 	}
 	version.status = status
@@ -239,12 +248,12 @@ q-dialog(v-model='decisionsDialogOpen' backdrop-filter='blur(4px) saturate(150%)
 		q-card-section
 			ul.q-my-none.q-pl-md
 				li Дерево версий слишком сложно, решили отказаться.
-				li От текущей версии решили отказаться.
+				li От текущей версии решили отказаться. Непонятно зачем она нужна.
 				li Можно редактировать любую версию, выбрав её в селекторе или указав в промте.
 				li.
 					История чата не привязана к конкретной версии. Пользователь может создать новый чат
 					и в нем редактировать выбранную версию, если хочет.
-				li Описание версии очень полезно.
+				li Описание версии очень полезно для понимания назначения версии.
 		q-card-actions(align='right')
 			q-btn(unelevated no-caps color='primary' label='Понятно' v-close-popup)
 ConfirmDialog(
