@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
+import { computed, ref, watch } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { useQuasar, type QForm } from 'quasar'
+import YuzdoOrganizations from '@/components/yuzdo/YuzdoOrganizations.vue'
 import { emptyDiadocSettings, useYuzdoConnections } from '@/stores/yuzdoConnections'
 
 const tabs = [
@@ -14,21 +15,33 @@ const tabs = [
 type Tab = (typeof tabs)[number]['name']
 
 const $q = useQuasar()
+const route = useRoute()
+const router = useRouter()
 const store = useYuzdoConnections()
-const selectedId = ref(store.connections[0]?.id)
-const activeTab = ref<Tab>('parameters')
 const creating = ref(false)
 const readOnly = ref(false)
 const listWidth = ref(270)
 const listCollapsed = ref(false)
 const pageStyle = () => ({ minHeight: '0' })
+const deleteDialog = ref(false)
+const pendingDelete = ref<{ id: string; name: string }>()
 const discardDialog = ref(false)
 const discardConfirmed = ref(false)
 const proxyOpen = ref(false)
 const form = ref<QForm>()
 let resolveDiscard: ((confirmed: boolean) => void) | undefined
 
-const selected = computed(() => store.connections.find(({ id }) => id === selectedId.value))
+const selected = computed(() =>
+	store.connections.find(({ id }) => id === route.query.connection) ?? store.connections.at(0)
+)
+const selectedId = computed(() => selected.value?.id)
+const activeTab = computed<Tab>(() => {
+	const connection = route.query.connection
+	if (!selected.value || (connection !== undefined && connection !== selectedId.value)) {
+		return 'parameters'
+	}
+	return tabs.find(({ name }) => name === route.query.tab)?.name ?? 'parameters'
+})
 const savedSettings = computed(() => {
 	return creating.value ? emptyDiadocSettings : selected.value?.settings ?? emptyDiadocSettings
 })
@@ -37,16 +50,35 @@ const dirty = computed(() => JSON.stringify(draft.value) !== JSON.stringify(save
 const listToggleLabel = computed(() => listCollapsed.value ? 'Показать список' : 'Скрыть список')
 const nameRules = [
 	(value: string) => value.trim().length > 0 || 'Введите имя подключения',
-	(value: string) => {
-		const name = value.trim().toLocaleLowerCase('ru')
-		const duplicate = store.connections.some(({ id, settings }) =>
-			(creating.value || id !== selectedId.value) &&
-			settings.name.toLocaleLowerCase('ru') === name
-		)
-		return !duplicate || 'Подключение с таким именем уже существует'
-	},
+	(value: string) => !connectionNameTaken(value) || 'Подключение с таким именем уже существует',
 ]
 const required = (value: string) => value.trim().length > 0 || 'Заполните поле'
+
+function connectionNameTaken(value: string) {
+	const name = value.trim().toLocaleLowerCase('ru')
+	return store.connections.some(({ id, settings }) =>
+		(creating.value || id !== selectedId.value) &&
+		settings.name.toLocaleLowerCase('ru') === name
+	)
+}
+
+function fillDemoSettings() {
+	if (!creating.value || readOnly.value) return
+
+	let number = 1
+	while (connectionNameTaken(`Диадок · Демо ${number}`)) number++
+
+	draft.value = {
+		...emptyDiadocSettings,
+		name: `Диадок · Демо ${number}`,
+		apiKey: `demo-api-key-${number}`,
+		apiUrl: 'https://diadoc.example.invalid',
+		login: `demo-${number}@example.invalid`,
+		password: `demo-password-${number}`,
+	}
+	proxyOpen.value = false
+	form.value?.resetValidation()
+}
 
 function resetForm() {
 	draft.value = { ...savedSettings.value }
@@ -57,6 +89,35 @@ function resetForm() {
 }
 
 resetForm()
+
+function replaceContext(connection: string | undefined, tab: Tab) {
+	return router.replace({
+		query: { ...route.query, connection, tab: connection ? tab : undefined },
+		hash: route.hash,
+	})
+}
+
+watch(
+	[() => route.query.connection, () => route.query.tab, selectedId],
+	([connection, tab], [previousConnection, previousTab]) => {
+		if (connection !== previousConnection || tab !== previousTab) creating.value = false
+		if (!creating.value) resetForm()
+	}
+)
+
+watch(
+	() => store.connections.map(({ id }) => id),
+	(ids, previousIds) => {
+		const connection = route.query.connection
+		if (creating.value || typeof connection !== 'string' || ids.includes(connection)) return
+
+		const previousIndex = previousIds.indexOf(connection)
+		if (previousIndex < 0) return
+
+		resetForm()
+		void replaceContext(ids[previousIndex] ?? ids.at(-1), 'parameters')
+	}
+)
 
 function confirmDiscard() {
 	if (resolveDiscard) return false
@@ -76,6 +137,10 @@ function finishDiscard() {
 }
 
 onBeforeRouteLeave(confirmDiscard)
+onBeforeRouteUpdate((to, from) => {
+	const sameContext = to.query.connection === from.query.connection && to.query.tab === from.query.tab
+	return sameContext || confirmDiscard()
+})
 
 async function openCreate() {
 	if (readOnly.value || creating.value || !(await confirmDiscard())) return
@@ -83,19 +148,18 @@ async function openCreate() {
 	resetForm()
 }
 
-async function selectConnection(id: number) {
+async function selectConnection(id: string) {
 	if ((!creating.value && selectedId.value === id) || !(await confirmDiscard())) return
 	creating.value = false
-	selectedId.value = id
-	activeTab.value = 'parameters'
 	if ($q.screen.lt.sm) listCollapsed.value = true
 	resetForm()
+	await replaceContext(id, 'parameters')
 }
 
 async function selectTab(tab: Tab) {
 	if (activeTab.value === tab || !(await confirmDiscard())) return
-	activeTab.value = tab
 	resetForm()
+	await replaceContext(selectedId.value, tab)
 }
 
 async function setReadOnly(value: boolean) {
@@ -109,16 +173,35 @@ function cancelForm() {
 	resetForm()
 }
 
-function saveConnection() {
+function requestDelete(id: string, name: string) {
+	if (readOnly.value) return
+
+	pendingDelete.value = { id, name }
+	deleteDialog.value = true
+}
+
+function deleteConnection() {
+	const target = pendingDelete.value
+	deleteDialog.value = false
+	if (readOnly.value || !target || !store.connections.some(({ id }) => id === target.id)) return
+
+	store.remove(target.id)
+	$q.notify({ message: 'Подключение удалено', icon: 'mdi-check' })
+}
+
+async function saveConnection() {
 	if (readOnly.value || (!creating.value && (!selected.value || !dirty.value))) return
 
 	const settings = { ...draft.value, name: draft.value.name.trim() }
 	if (creating.value) {
-		selectedId.value = store.add(settings)
+		const id = store.add(settings)
 		creating.value = false
-		activeTab.value = 'organizations'
+		resetForm()
+		await replaceContext(id, 'organizations')
 		$q.notify({ message: 'Подключение создано', icon: 'mdi-check' })
-	} else if (selected.value) {
+		return
+	}
+	if (selected.value) {
 		selected.value.settings = settings
 		$q.notify({ message: 'Параметры сохранены', icon: 'mdi-check' })
 	}
@@ -162,6 +245,14 @@ q-page.yuzdo-operators.q-pa-lg(:style-fn="pageStyle")
 							q-item-label.ellipsis(:title="connection.settings.name")
 								| {{ connection.settings.name }}
 							q-item-label(caption) Диадок
+						q-item-section(side)
+							q-btn(
+								flat round dense size="sm" color="negative" icon="mdi-delete-outline",
+								:title="`Удалить подключение «${connection.settings.name}»`",
+								:disable="readOnly",
+								@click.stop="requestDelete(connection.id, connection.settings.name)",
+								@keyup.stop
+							)
 				div.text-grey-7.q-pa-sm(v-else) Список пуст
 				q-space
 				.yuzdo-sidebar-actions
@@ -209,8 +300,14 @@ q-page.yuzdo-operators.q-pa-lg(:style-fn="pageStyle")
 					v-if="creating || (selected && activeTab === 'parameters')",
 					@submit="saveConnection"
 				)
-					div.text-body2.text-grey-8.q-mb-md(v-if="creating")
-						| Введите реквизиты, полученные у оператора.
+					.row.items-center.justify-between.q-gutter-sm.q-mb-md(v-if="creating")
+						div.text-body2.text-grey-8 Введите реквизиты, полученные у оператора.
+						q-btn(
+							flat dense no-caps color="primary",
+							type="button",
+							label="Заполнить демоданными",
+							@click="fillDemoSettings"
+						)
 					.yuzdo-fields
 						.yuzdo-field(v-if="creating")
 							label.text-body2(for="yuzdo-connector") Коннектор
@@ -331,17 +428,34 @@ q-page.yuzdo-operators.q-pa-lg(:style-fn="pageStyle")
 						:disable="readOnly",
 						@click="openCreate"
 					)
+				YuzdoOrganizations(
+					v-else-if="activeTab === 'organizations'",
+					:key="selected.id",
+					:connection-id="selected.id",
+					:login="selected.settings.login.trim()",
+					:read-only="readOnly",
+					@parameters="selectTab('parameters')"
+				)
 				.yuzdo-empty.text-grey-8(v-else)
-					p.q-ma-none(v-if="activeTab === 'organizations'")
-						| Загрузка организаций и ящиков будет доступна на следующем этапе.
-					p.q-ma-none(v-else) Настройка этой вкладки пока недоступна.
+					p.q-ma-none Настройка этой вкладки пока недоступна.
+
+	q-dialog(v-model="deleteDialog", backdrop-filter="blur(4px) saturate(150%)")
+		q-card.yuzdo-confirmation
+			q-btn.close(round color="negative", icon="mdi-close", title="Закрыть", v-close-popup)
+			q-card-section
+				.text-h6 Удалить подключение?
+				.text-body2.q-mt-sm
+					| Подключение «{{ pendingDelete?.name }}» и его настройки будут удалены.
+			q-card-actions(align="right")
+				q-btn(flat no-caps color="primary", label="Отмена", v-close-popup)
+				q-btn(unelevated no-caps color="negative", label="Удалить", @click="deleteConnection")
 
 	q-dialog(
 		v-model="discardDialog",
 		backdrop-filter="blur(4px) saturate(150%)",
 		@hide="finishDiscard"
 	)
-		q-card.yuzdo-discard
+		q-card.yuzdo-confirmation
 			q-btn.close(round color="negative", icon="mdi-close", title="Закрыть", v-close-popup)
 			q-card-section
 				.text-h6 Несохранённые изменения
@@ -466,7 +580,7 @@ q-page.yuzdo-operators.q-pa-lg(:style-fn="pageStyle")
 	padding: 1rem;
 }
 
-.yuzdo-discard {
+.yuzdo-confirmation {
 	width: min(28rem, calc(100vw - 5rem));
 }
 

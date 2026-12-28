@@ -1,5 +1,8 @@
+import { useLocalStorage } from '@vueuse/core'
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { uid } from 'quasar'
+import { watch } from 'vue'
+import { useYuzdoOrganizations } from './yuzdoOrganizations'
 
 export const emptyDiadocSettings = {
 	name: '',
@@ -16,18 +19,32 @@ export const emptyDiadocSettings = {
 export type DiadocSettings = typeof emptyDiadocSettings
 
 interface DiadocConnection {
-	id: number
+	id: string
 	settings: DiadocSettings
 }
 
 export const useYuzdoConnections = defineStore('yuzdoConnections', () => {
-	const connections = ref<DiadocConnection[]>([])
+	const connections = useLocalStorage<DiadocConnection[]>('yuzdo-connections', [])
+	const organizations = useYuzdoOrganizations()
+
+	watch(
+		() => connections.value.map(({ id }) => id),
+		(ids, previousIds) => {
+			for (const id of previousIds) {
+				if (!ids.includes(id)) organizations.removeDirectory(id)
+			}
+		}
+	)
 
 	function add(settings: DiadocSettings) {
-		const id = (connections.value.at(-1)?.id ?? 0) + 1
+		const id = uid()
 		connections.value.push({ id, settings })
 		return id
 	}
 
-	return { connections, add }
+	function remove(id: string) {
+		connections.value = connections.value.filter((connection) => connection.id !== id)
+	}
+
+	return { connections, add, remove }
 })
