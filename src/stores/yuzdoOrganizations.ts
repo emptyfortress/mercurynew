@@ -1,10 +1,10 @@
-import { StorageSerializers, useLocalStorage } from '@vueuse/core'
 import { defineStore } from 'pinia'
-import { computed, effectScope, nextTick, reactive } from 'vue'
+import { createYuzdoDirectoryStorage } from './yuzdoDirectoryStorage'
 
 export interface YuzdoDirectoryOption {
 	id: string
 	label: string
+	menuLabel?: string
 	details?: string
 }
 
@@ -104,21 +104,6 @@ const emptyDirectory: OrganizationDirectory = {
 	summary: '',
 }
 
-function createDirectoryEntry(connectionId: string) {
-	const scope = effectScope()
-	const saved = scope.run(() => useLocalStorage<OrganizationDirectory | null>(
-		`yuzdo-organizations:${connectionId}`,
-		null,
-		{ serializer: StorageSerializers.object, writeDefaults: false }
-	))!
-	const state = reactive({
-		data: computed(() => saved.value ?? emptyDirectory),
-		loading: false,
-		accessError: false,
-	})
-	return { saved, state, scope }
-}
-
 function demoOrganizations(connectionId: string, refreshed: boolean) {
 	function mailbox(id: string, name: string): YuzdoMailbox {
 		return { id: `demo-${connectionId}-${id}@diadoc.ru`, name, receiving: null }
@@ -194,17 +179,9 @@ function mergeRows<T extends DirectoryRow>(
 }
 
 export const useYuzdoOrganizations = defineStore('yuzdoOrganizations', () => {
-	const storageScope = effectScope()
-	const entries = new Map<string, ReturnType<typeof createDirectoryEntry>>()
-
-	function entryFor(connectionId: string) {
-		const existing = entries.get(connectionId)
-		if (existing) return existing
-
-		const entry = storageScope.run(() => createDirectoryEntry(connectionId))!
-		entries.set(connectionId, entry)
-		return entry
-	}
+	const { entryFor, isCurrent, removeDirectory, saveDirectory, saveChange } = createYuzdoDirectoryStorage(
+		'yuzdo-organizations', emptyDirectory
+	)
 
 	function directoryFor(connectionId: string) {
 		return entryFor(connectionId).state
@@ -212,14 +189,15 @@ export const useYuzdoOrganizations = defineStore('yuzdoOrganizations', () => {
 
 	async function load(connectionId: string, login: string, result: OrganizationLoadResult) {
 		const entry = entryFor(connectionId)
-		const { saved, state } = entry
+		const { state } = entry
 		if (state.loading) return
 
 		state.loading = true
 		state.accessError = false
+		state.saveError = ''
 		await new Promise((resolve) => setTimeout(resolve, 600))
 		state.loading = false
-		if (entries.get(connectionId) !== entry) return
+		if (!isCurrent(connectionId, entry)) return
 
 		if (result === 'access-error') {
 			state.accessError = true
@@ -233,7 +211,7 @@ export const useYuzdoOrganizations = defineStore('yuzdoOrganizations', () => {
 			return {
 				...next,
 				mailbox: sameMailbox ? { ...next.mailbox, receiving: old.mailbox.receiving } : next.mailbox,
-				defaultSender: sameMailbox && old.defaultSender,
+				defaultSender: sameMailbox && old.matchId !== null && old.defaultSender,
 				divisions: mergeRows(old.divisions, next.divisions, (division) => division),
 			}
 		})
@@ -247,15 +225,8 @@ export const useYuzdoOrganizations = defineStore('yuzdoOrganizations', () => {
 			: added.length || changed.length
 				? `Добавлено: ${added.length} · Изменено: ${changed.length}`
 				: 'Изменений нет'
-		saved.value = { organizations, summary, syncedAt: Date.now(), syncedLogin: login }
+		saveDirectory(connectionId, { organizations, summary, syncedAt: Date.now(), syncedLogin: login })
 	}
 
-	function removeDirectory(connectionId: string) {
-		const entry = entryFor(connectionId)
-		entry.saved.value = null
-		entries.delete(connectionId)
-		void nextTick(() => entry.scope.stop())
-	}
-
-	return { directoryFor, load, removeDirectory }
+	return { directoryFor, load, removeDirectory, saveChange }
 })

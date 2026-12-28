@@ -35,6 +35,23 @@ type TableRow = { key: string } & (
 	| { kind: 'organization'; source: YuzdoOrganization }
 	| { kind: 'division'; source: YuzdoOrganization['divisions'][number] }
 )
+type CellField = keyof OrganizationMapping | 'defaultSender'
+const failedCell = ref<{ source: TableRow['source']; field: CellField; error: string }>()
+
+function cellFailed(source: TableRow['source'], field: CellField) {
+	return failedCell.value?.source === source && failedCell.value.field === field
+}
+
+function saveCell(
+	source: TableRow['source'],
+	field: CellField,
+	change: () => void,
+	revert: () => void
+) {
+	const error = store.saveChange(props.connectionId, change, revert)
+	failedCell.value = error ? { source, field, error } : undefined
+	return !error
+}
 
 const rows = computed(() => {
 	const result: TableRow[] = []
@@ -100,34 +117,44 @@ function setMapping(
 	value: string | null
 ) {
 	const previous = source[field]
-	if (locked.value || previous === value) return
+	if (locked.value || source.missing || previous === value) return
 
 	const displaced = field === 'matchId' && 'mailbox' in source && source.defaultSender
-		&& otherDefaultSender(source, value) ? source : undefined
-	if (displaced) displaced.defaultSender = false
-	source[field] = value
+		&& (!value || !previous || otherDefaultSender(source, value)) ? source : undefined
+	const change = () => {
+		if (displaced) displaced.defaultSender = false
+		source[field] = value
+	}
+	const revert = () => {
+		source[field] = previous
+		if (displaced) displaced.defaultSender = true
+	}
+	if (!saveCell(source, field, change, revert)) return
+
 	const message = field === 'matchId'
 		? (value === null ? 'Сопоставление снято' : 'Сопоставление сохранено')
 		: (value === null ? 'Группа получателей снята' : 'Группа получателей назначена')
-	offerUndo(message, () => {
-		source[field] = previous
-		if (displaced) displaced.defaultSender = true
-	})
+	offerUndo(message, () => saveCell(source, field, revert, change))
 }
 
 function setDefaultSender(organization: YuzdoOrganization, checked: boolean) {
 	const previous = organization.defaultSender
-	if (locked.value || organization.missing || previous === checked) return
+	if (locked.value || organization.missing || !organization.matchId || previous === checked) return
 
 	const previousSender = checked ? otherDefaultSender(organization, organization.matchId) : undefined
-	if (previousSender) previousSender.defaultSender = false
-	organization.defaultSender = checked
+	const change = () => {
+		if (previousSender) previousSender.defaultSender = false
+		organization.defaultSender = checked
+	}
+	const revert = () => {
+		organization.defaultSender = previous
+		if (previousSender) previousSender.defaultSender = true
+	}
+	if (!saveCell(organization, 'defaultSender', change, revert)) return
+
 	offerUndo(
 		checked ? 'Ящик назначен отправителем по умолчанию' : 'Ящик по умолчанию снят',
-		() => {
-			organization.defaultSender = previous
-			if (previousSender) previousSender.defaultSender = true
-		}
+		() => saveCell(organization, 'defaultSender', revert, change)
 	)
 }
 
@@ -152,8 +179,10 @@ type Dialog = { kind: MailboxAction; mailbox: YuzdoMailbox }
 
 const dialog = ref<Dialog>()
 const dialogOpen = ref(false)
+const dialogSaveError = ref('')
 watch(directory, () => {
 	clearUndo()
+	failedCell.value = undefined
 	dialogOpen.value = false
 })
 const dialogLabels = {
@@ -172,6 +201,7 @@ function openMailboxDialog(kind: MailboxAction, mailbox: YuzdoMailbox) {
 
 	period.value = mailbox.receiving?.period ?? 'new'
 	startDate.value = mailbox.receiving?.period === 'since' ? mailbox.receiving.date : ''
+	dialogSaveError.value = ''
 	dialog.value = { kind, mailbox }
 	dialogOpen.value = true
 }
@@ -180,6 +210,7 @@ function requestLoad(result: OrganizationLoadResult) {
 	if (locked.value) return
 
 	if (directory.value.syncedAt === null) {
+		failedCell.value = undefined
 		void store.load(props.connectionId, props.login, result)
 	} else {
 		dialog.value = { kind: 'refresh', result }
@@ -192,15 +223,22 @@ function applyDialog() {
 	if (!action || locked.value) return
 
 	if (action.kind === 'refresh') {
+		failedCell.value = undefined
 		void store.load(props.connectionId, props.login, action.result)
-	} else if (action.kind === 'disable') {
-		action.mailbox.receiving = null
-	} else {
-		action.mailbox.receiving = period.value === 'since'
-			? { period: 'since', date: startDate.value }
-			: { period: period.value }
+		dialogOpen.value = false
+		return
 	}
-	dialogOpen.value = false
+
+	const previous = action.mailbox.receiving
+	const next: MailboxReceiving | null = action.kind === 'disable' ? null
+		: period.value === 'since' ? { period: 'since', date: startDate.value }
+			: { period: period.value }
+	dialogSaveError.value = store.saveChange(
+		props.connectionId,
+		() => { action.mailbox.receiving = next },
+		() => { action.mailbox.receiving = previous }
+	)
+	if (!dialogSaveError.value) dialogOpen.value = false
 }
 </script>
 
@@ -230,6 +268,10 @@ function applyDialog() {
 		| Оператор отклонил запрос. Проверьте реквизиты подключения и повторите загрузку.
 		template(#action)
 			q-btn(flat no-caps color="primary", label="Перейти в параметры", @click="emit('parameters')")
+	q-banner.bg-red-1.rounded-borders.q-mb-md(
+		v-if="directoryState.saveError",
+		dense, role="status"
+	) Не удалось сохранить список. {{ directoryState.saveError }}
 	q-banner.bg-amber-1.rounded-borders.q-mb-md(v-if="stale", dense)
 		template(#avatar)
 			q-icon(name="mdi-alert-outline", color="warning")
@@ -296,6 +338,8 @@ function applyDialog() {
 						:read-only="locked || row.source.missing",
 						@update:model-value="setMapping(row.source, 'matchId', $event)"
 					)
+					.yuzdo-save-error.text-caption.text-negative(v-if="cellFailed(row.source, 'matchId')", role="status")
+						| Не удалось сохранить. {{ failedCell?.error }}
 				td
 					YuzdoCellValue(:value="row.source.inn")
 				td
@@ -308,6 +352,8 @@ function applyDialog() {
 						prompt="Выбрать группу",
 						@update:model-value="setMapping(row.source, 'groupId', $event)"
 					)
+					.yuzdo-save-error.text-caption.text-negative(v-if="cellFailed(row.source, 'groupId')", role="status")
+						| Не удалось сохранить. {{ failedCell?.error }}
 				template(v-if="row.kind === 'organization'")
 					td
 						YuzdoCellValue(:value="row.source.mailbox.name")
@@ -345,11 +391,13 @@ function applyDialog() {
 					td.text-center
 						q-checkbox(
 							dense,
-							:model-value="row.source.defaultSender",
-							:disable="locked || row.source.missing",
-							:title="`Ящик по умолчанию для ${row.source.name}`",
+							:model-value="Boolean(row.source.matchId && row.source.defaultSender)",
+							:disable="locked || row.source.missing || !row.source.matchId",
+							:title="row.source.matchId ? `Ящик по умолчанию для ${row.source.name}` : 'Сначала сопоставьте организацию'",
 							@update:model-value="setDefaultSender(row.source, $event === true)"
 						)
+						.yuzdo-save-error.text-caption.text-negative(v-if="cellFailed(row.source, 'defaultSender')", role="status")
+							| Не удалось сохранить. {{ failedCell?.error }}
 				template(v-else)
 					td
 					td
@@ -378,6 +426,9 @@ function applyDialog() {
 						outlined dense stack-label hide-bottom-space lazy-rules,
 						:rules="[dateRequired]"
 					)
+				q-card-section.q-pt-none(v-if="dialog.kind !== 'refresh' && dialogSaveError")
+					q-banner.bg-red-1(dense, role="status")
+						| Не удалось сохранить. {{ dialogSaveError }}
 				q-card-actions(align="right")
 					q-btn(flat no-caps color="primary", label="Отмена", v-close-popup)
 					q-btn(
@@ -389,6 +440,10 @@ function applyDialog() {
 </template>
 
 <style scoped lang="scss">
+.yuzdo-save-error {
+	white-space: normal;
+}
+
 .yuzdo-organizations-empty {
 	display: grid;
 	place-content: center;

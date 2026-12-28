@@ -3,6 +3,9 @@ import { computed, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { useQuasar, type QForm } from 'quasar'
 import YuzdoOrganizations from '@/components/yuzdo/YuzdoOrganizations.vue'
+import YuzdoPartners from '@/components/yuzdo/YuzdoPartners.vue'
+import YuzdoRules from '@/components/yuzdo/YuzdoRules.vue'
+import YuzdoServices from '@/components/yuzdo/YuzdoServices.vue'
 import { emptyDiadocSettings, useYuzdoConnections } from '@/stores/yuzdoConnections'
 
 const tabs = [
@@ -29,6 +32,9 @@ const discardDialog = ref(false)
 const discardConfirmed = ref(false)
 const proxyOpen = ref(false)
 const form = ref<QForm>()
+const formSaveError = ref('')
+const deleteSaveError = ref('')
+const tabEditor = ref<{ dirty: boolean; discardChanges: () => void }>()
 let resolveDiscard: ((confirmed: boolean) => void) | undefined
 
 const selected = computed(() =>
@@ -77,11 +83,13 @@ function fillDemoSettings() {
 		password: `demo-password-${number}`,
 	}
 	proxyOpen.value = false
+	formSaveError.value = ''
 	form.value?.resetValidation()
 }
 
 function resetForm() {
 	draft.value = { ...savedSettings.value }
+	formSaveError.value = ''
 	proxyOpen.value = Boolean(
 		draft.value.proxyAddress || draft.value.proxyLogin || draft.value.proxyPassword
 	)
@@ -121,7 +129,7 @@ watch(
 
 function confirmDiscard() {
 	if (resolveDiscard) return false
-	if (!dirty.value) return true
+	if (!dirty.value && !tabEditor.value?.dirty) return true
 
 	discardConfirmed.value = false
 	discardDialog.value = true
@@ -133,6 +141,7 @@ function confirmDiscard() {
 function finishDiscard() {
 	const resolve = resolveDiscard
 	resolveDiscard = undefined
+	if (discardConfirmed.value) tabEditor.value?.discardChanges()
 	resolve?.(discardConfirmed.value)
 }
 
@@ -165,7 +174,10 @@ async function selectTab(tab: Tab) {
 async function setReadOnly(value: boolean) {
 	if (value && !(await confirmDiscard())) return
 	readOnly.value = value
-	if (value) cancelForm()
+	if (value) {
+		cancelForm()
+		tabEditor.value?.discardChanges()
+	}
 }
 
 function cancelForm() {
@@ -177,15 +189,21 @@ function requestDelete(id: string, name: string) {
 	if (readOnly.value) return
 
 	pendingDelete.value = { id, name }
+	deleteSaveError.value = ''
 	deleteDialog.value = true
 }
 
 function deleteConnection() {
 	const target = pendingDelete.value
-	deleteDialog.value = false
 	if (readOnly.value || !target || !store.connections.some(({ id }) => id === target.id)) return
 
-	store.remove(target.id)
+	const wasSelected = target.id === selectedId.value
+	if (!store.remove(target.id)) {
+		deleteSaveError.value = store.saveError
+		return
+	}
+	if (wasSelected) tabEditor.value?.discardChanges()
+	deleteDialog.value = false
 	$q.notify({ message: 'Подключение удалено', icon: 'mdi-check' })
 }
 
@@ -195,16 +213,21 @@ async function saveConnection() {
 	const settings = { ...draft.value, name: draft.value.name.trim() }
 	if (creating.value) {
 		const id = store.add(settings)
+		if (!id) {
+			formSaveError.value = store.saveError
+			return
+		}
 		creating.value = false
 		resetForm()
 		await replaceContext(id, 'organizations')
 		$q.notify({ message: 'Подключение создано', icon: 'mdi-check' })
 		return
 	}
-	if (selected.value) {
-		selected.value.settings = settings
-		$q.notify({ message: 'Параметры сохранены', icon: 'mdi-check' })
+	if (!selected.value || !store.update(selected.value.id, settings)) {
+		formSaveError.value = store.saveError
+		return
 	}
+	$q.notify({ message: 'Параметры сохранены', icon: 'mdi-check' })
 	resetForm()
 }
 </script>
@@ -410,6 +433,8 @@ q-page.yuzdo-operators.q-pa-lg(:style-fn="pageStyle")
 									outlined dense,
 									:readonly="readOnly"
 								)
+					q-banner.bg-red-1.rounded-borders.q-mt-md(v-if="formSaveError", dense, role="status")
+						| Не удалось сохранить подключение. {{ formSaveError }}
 					.row.justify-end.q-gutter-sm.q-mt-md(v-if="!readOnly && (creating || dirty)")
 						q-btn(flat no-caps color="primary", label="Отмена", @click="cancelForm")
 						q-btn(
@@ -436,8 +461,29 @@ q-page.yuzdo-operators.q-pa-lg(:style-fn="pageStyle")
 					:read-only="readOnly",
 					@parameters="selectTab('parameters')"
 				)
-				.yuzdo-empty.text-grey-8(v-else)
-					p.q-ma-none Настройка этой вкладки пока недоступна.
+				YuzdoPartners(
+					v-else-if="activeTab === 'partners'",
+					:key="`partners-${selected.id}`",
+					:connection-id="selected.id",
+					:login="selected.settings.login.trim()",
+					:read-only="readOnly",
+					@parameters="selectTab('parameters')",
+					@organizations="selectTab('organizations')"
+				)
+				YuzdoRules(
+					v-else-if="activeTab === 'rules'",
+					ref="tabEditor",
+					:key="`rules-${selected.id}`",
+					:connection-id="selected.id",
+					:read-only="readOnly"
+				)
+				YuzdoServices(
+					v-else-if="activeTab === 'services'",
+					ref="tabEditor",
+					:key="`services-${selected.id}`",
+					:connection-id="selected.id",
+					:read-only="readOnly"
+				)
 
 	q-dialog(v-model="deleteDialog", backdrop-filter="blur(4px) saturate(150%)")
 		q-card.yuzdo-confirmation
@@ -446,6 +492,8 @@ q-page.yuzdo-operators.q-pa-lg(:style-fn="pageStyle")
 				.text-h6 Удалить подключение?
 				.text-body2.q-mt-sm
 					| Подключение «{{ pendingDelete?.name }}» и его настройки будут удалены.
+				q-banner.bg-red-1.rounded-borders.q-mt-sm(v-if="deleteSaveError", dense, role="status")
+					| Не удалось удалить подключение. {{ deleteSaveError }}
 			q-card-actions(align="right")
 				q-btn(flat no-caps color="primary", label="Отмена", v-close-popup)
 				q-btn(unelevated no-caps color="negative", label="Удалить", @click="deleteConnection")
