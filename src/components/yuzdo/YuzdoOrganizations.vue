@@ -111,6 +111,13 @@ function otherDefaultSender(organization: YuzdoOrganization, matchId: string | n
 	)
 }
 
+function hasSingleMailbox(organization: YuzdoOrganization) {
+	const { matchId } = organization
+	return matchId !== null && !directory.value.organizations.some((item) =>
+		item !== organization && item.matchId === matchId
+	)
+}
+
 function setMapping(
 	source: TableRow['source'],
 	field: keyof OrganizationMapping,
@@ -140,6 +147,7 @@ function setMapping(
 function setDefaultSender(organization: YuzdoOrganization, checked: boolean) {
 	const previous = organization.defaultSender
 	if (locked.value || organization.missing || !organization.matchId || previous === checked) return
+	if (hasSingleMailbox(organization)) return
 
 	const previousSender = checked ? otherDefaultSender(organization, organization.matchId) : undefined
 	const change = () => {
@@ -171,6 +179,10 @@ function receivingPeriod(receiving: MailboxReceiving) {
 	return receiving.period === 'since'
 		? `С ${receiving.date.split('-').reverse().join('.')}`
 		: periodChoices.find(({ value }) => value === receiving.period)?.label
+}
+
+function clickReceivingChip(event: KeyboardEvent) {
+	if (event.currentTarget instanceof HTMLElement) event.currentTarget.click()
 }
 
 type MailboxAction = 'activate' | 'reactivate' | 'disable'
@@ -258,8 +270,8 @@ function applyDialog() {
 					q-item-section Имитировать ошибку доступа
 				q-item(clickable v-close-popup @click="requestLoad('empty')")
 					q-item-section Имитировать пустой список
-		.text-caption.text-grey-8(v-if="synchronizedAt")
-			| {{ synchronizedAt }}
+		.yuzdo-sync-summary.text-caption.text-grey-8(v-if="synchronizedAt")
+			| Последние изменения: {{ synchronizedAt }}
 			span(v-if="rows.length")  · {{ directory.summary }}
 
 	q-banner.bg-red-1.rounded-borders.q-mb-md(v-if="directoryState.accessError", dense inline-actions)
@@ -288,34 +300,40 @@ function applyDialog() {
 		p.q-mt-sm.q-mb-none(v-else-if="directory.syncedAt !== null") Оператор вернул пустой список.
 		p.q-mt-sm.q-mb-none(v-else) Организации и ящики ещё не загружены.
 
-	q-markup-table.yuzdo-organization-table(v-else-if="rows.length", flat bordered dense separator="cell")
+	q-markup-table.yuzdo-organization-table(v-else-if="rows.length", flat dense separator="cell")
 		colgroup
-			col(style="width: 15%")
-			col(style="width: 15%")
-			col(style="width: 10%")
-			col(style="width: 9.5%")
+			col
+			col
+			col(style="width: 14%")
+			col(style="width: 40px")
+			col(style="width: 12%")
+			col(style="width: 10.5%")
 			col(style="width: 10.5%")
 			col(style="width: 10%")
-			col(style="width: 9.5%")
-			col(style="width: 12.5%")
-			col(style="width: 8%")
+			col
+			col(style="width: 80px")
 		thead
 			tr
+				th.yuzdo-tax-column.text-left(scope="col") ИНН
+				th.yuzdo-tax-column.yuzdo-kpp-column.text-left(scope="col") КПП
 				th.text-left(scope="col") Организация у оператора
+				th.yuzdo-organization-gap
 				th.text-left(scope="col") Организация в Docsvision
-				th.text-left(scope="col") ИНН
-				th.text-left(scope="col") КПП
+				th.text-left(scope="col") Получение документов
 				th.text-left(scope="col") Группа получателей
 				th.text-left(scope="col") Ящик
 				th.text-left(scope="col") Идентификатор ящика
-				th.text-left(scope="col") Получение документов
-				th.text-center(scope="col") Ящик по умолчанию
+				th.text-center.q-px-xs(scope="col") Ящик по умолчанию
 		tbody
 			tr(
 				v-for="row in rows",
 				:key="row.key",
 				:class="{ 'yuzdo-division-row': row.kind === 'division' }"
 			)
+				td
+					YuzdoCellValue(:value="row.source.inn")
+				td
+					YuzdoCellValue(:value="row.source.kpp")
 				td
 					.row.items-center.no-wrap(v-if="row.kind === 'organization'")
 						q-btn(
@@ -330,6 +348,8 @@ function applyDialog() {
 					div(v-else, :style="{ paddingLeft: `${0.75 + 0.75 * row.source.depth}rem` }")
 						YuzdoCellValue(:value="row.source.name")
 					q-badge(v-if="row.source.missing", outline color="negative") Проверьте
+				td.yuzdo-organization-gap.q-td--no-hover.text-center.q-px-none
+					q-icon(name="mdi-arrow-right-thick", color="primary", size="16px", aria-hidden="true")
 				td
 					YuzdoDirectoryCell(
 						:model-value="row.source.matchId",
@@ -340,10 +360,42 @@ function applyDialog() {
 					)
 					.yuzdo-save-error.text-caption.text-negative(v-if="cellFailed(row.source, 'matchId')", role="status")
 						| Не удалось сохранить. {{ failedCell?.error }}
-				td
-					YuzdoCellValue(:value="row.source.inn")
-				td
-					YuzdoCellValue(:value="row.source.kpp")
+				template(v-if="row.kind === 'organization'")
+					td
+						q-badge(
+							v-if="locked || row.source.missing",
+							:color="row.source.mailbox.receiving ? 'positive' : 'grey-3'",
+							:text-color="row.source.mailbox.receiving ? 'white' : 'dark'"
+						) {{ row.source.mailbox.receiving ? 'Включено' : 'Выключено' }}
+						.inline-block(v-else-if="row.source.mailbox.receiving")
+							q-chip.q-ma-none(
+								clickable dense color="positive" text-color="white",
+								icon-right="mdi-menu-down" label="Включено",
+								aria-haspopup="menu",
+								@keyup.enter.space.prevent="clickReceivingChip"
+							)
+							q-menu
+								q-list(dense)
+									q-item(
+										clickable v-close-popup,
+										@click="openMailboxDialog('reactivate', row.source.mailbox)"
+									)
+										q-item-section Повторно активировать
+									q-item(
+										clickable v-close-popup,
+										@click="openMailboxDialog('disable', row.source.mailbox)"
+									)
+										q-item-section Отключить получение
+						q-chip.q-ma-none(
+							v-else,
+							clickable dense,
+							color="grey-3" text-color="dark" icon-right="mdi-menu-down" label="Выключено",
+							@keyup.space.prevent="openMailboxDialog('activate', row.source.mailbox)",
+							@click="openMailboxDialog('activate', row.source.mailbox)"
+						)
+						div.text-caption.text-grey-8(v-if="row.source.mailbox.receiving")
+							| {{ receivingPeriod(row.source.mailbox.receiving) }}
+				td(v-else)
 				td
 					YuzdoDirectoryCell(
 						:model-value="row.source.groupId",
@@ -358,48 +410,18 @@ function applyDialog() {
 					td
 						YuzdoCellValue(:value="row.source.mailbox.name")
 					td
-						YuzdoCellValue(:value="row.source.mailbox.id", truncate)
-					td
-						q-badge(
-							v-if="locked || row.source.missing",
-							:color="row.source.mailbox.receiving ? 'positive' : 'grey-3'",
-							:text-color="row.source.mailbox.receiving ? 'white' : 'dark'"
-						) {{ row.source.mailbox.receiving ? 'Включено' : 'Выключено' }}
-						q-btn-dropdown(
-							v-else-if="row.source.mailbox.receiving",
-							unelevated no-caps dense size="sm" color="positive" label="Включено"
-						)
-							q-list(dense)
-								q-item(
-									clickable v-close-popup,
-									@click="openMailboxDialog('reactivate', row.source.mailbox)"
-								)
-									q-item-section Повторно активировать
-								q-item(
-									clickable v-close-popup,
-									@click="openMailboxDialog('disable', row.source.mailbox)"
-								)
-									q-item-section Отключить получение
-						q-btn(
-							v-else,
-							unelevated no-caps dense size="sm",
-							color="grey-3" text-color="dark" icon-right="mdi-menu-down" label="Выключено",
-							@click="openMailboxDialog('activate', row.source.mailbox)"
-						)
-						div.text-caption.text-grey-8(v-if="row.source.mailbox.receiving")
-							YuzdoCellValue(:value="receivingPeriod(row.source.mailbox.receiving)")
+						YuzdoCellValue(:value="row.source.mailbox.id", truncate="middle")
 					td.text-center
 						q-checkbox(
 							dense,
-							:model-value="Boolean(row.source.matchId && row.source.defaultSender)",
-							:disable="locked || row.source.missing || !row.source.matchId",
-							:title="row.source.matchId ? `Ящик по умолчанию для ${row.source.name}` : 'Сначала сопоставьте организацию'",
+							:model-value="hasSingleMailbox(row.source) || Boolean(row.source.matchId && row.source.defaultSender)",
+							:disable="locked || row.source.missing || !row.source.matchId || hasSingleMailbox(row.source)",
+							:title="hasSingleMailbox(row.source) ? 'Единственный ящик организации' : row.source.matchId ? `Ящик по умолчанию для ${row.source.name}` : 'Сначала сопоставьте организацию'",
 							@update:model-value="setDefaultSender(row.source, $event === true)"
 						)
 						.yuzdo-save-error.text-caption.text-negative(v-if="cellFailed(row.source, 'defaultSender')", role="status")
 							| Не удалось сохранить. {{ failedCell?.error }}
 				template(v-else)
-					td
 					td
 					td
 					td
@@ -440,6 +462,10 @@ function applyDialog() {
 </template>
 
 <style scoped lang="scss">
+.yuzdo-sync-summary {
+	margin-left: 50px;
+}
+
 .yuzdo-save-error {
 	white-space: normal;
 }
@@ -455,7 +481,12 @@ function applyDialog() {
 }
 
 .yuzdo-organization-table {
-	border-color: var(--my-border-color);
+	--yuzdo-cell-background: #fff;
+	background: transparent;
+
+	&.q-dark {
+		--yuzdo-cell-background: var(--q-dark);
+	}
 }
 
 .yuzdo-organization-table :deep(table) {
@@ -466,7 +497,6 @@ function applyDialog() {
 .yuzdo-organization-table :deep(th),
 .yuzdo-organization-table :deep(td) {
 	padding: 0.4rem 0.5rem;
-	border-color: var(--my-border-color);
 }
 
 .yuzdo-organization-table :deep(th) {
@@ -474,8 +504,25 @@ function applyDialog() {
 	font-weight: 600;
 }
 
+.yuzdo-tax-column {
+	box-sizing: content-box;
+	width: 100px;
+}
+
+.yuzdo-kpp-column {
+	width: 95px;
+}
+
+.yuzdo-organization-table :deep(:is(th, td):not(.yuzdo-organization-gap)) {
+	background-color: var(--yuzdo-cell-background);
+}
+
+.yuzdo-organization-gap {
+	background-color: transparent;
+}
+
 .yuzdo-division-row {
-	background: var(--bgLight, #edf0f8);
+	--yuzdo-cell-background: var(--bgLight, #edf0f8);
 }
 
 .yuzdo-organization-dialog {

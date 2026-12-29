@@ -435,11 +435,17 @@ q-page.yuzdo-operators.q-pa-lg(:style-fn="pageStyle")
 								)
 					q-banner.bg-red-1.rounded-borders.q-mt-md(v-if="formSaveError", dense, role="status")
 						| Не удалось сохранить подключение. {{ formSaveError }}
-					.row.justify-end.q-gutter-sm.q-mt-md(v-if="!readOnly && (creating || dirty)")
-						q-btn(flat no-caps color="primary", label="Отмена", @click="cancelForm")
+					.row.justify-end.q-gutter-sm.q-mt-md
+						q-btn(
+							flat no-caps color="primary",
+							label="Отмена",
+							:disable="readOnly || (!creating && !dirty)",
+							@click="cancelForm"
+						)
 						q-btn(
 							unelevated no-caps color="primary",
 							type="submit",
+							:disable="readOnly || (!creating && !dirty)",
 							:label="creating ? 'Создать подключение' : 'Сохранить'"
 						)
 
