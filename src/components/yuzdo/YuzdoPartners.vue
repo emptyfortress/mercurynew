@@ -71,11 +71,43 @@ const heldPartnerId = computed(() =>
 		: undefined
 )
 
-const rows = computed(() => {
+const alphabet = [...'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ']
+
+function nameInitial(name: string) {
+	const organizationName = name.trimStart().replace(/^(?:ООО|АО|ПАО|ОАО|ЗАО|ИП)\s+/iu, '')
+	return organizationName.replace(/^[«"„“]?\s*/u, '').charAt(0).toLocaleUpperCase('ru')
+}
+
+const availableInitials = computed(() =>
+	new Set(directory.value.partners.map(({ name }) => nameInitial(name)))
+)
+
+function selectInitial(initial: string, extendSelection: boolean) {
+	if (!extendSelection) {
+		view.initials = [initial]
+		return
+	}
+
+	view.initials = view.initials.includes(initial)
+		? view.initials.filter((letter) => letter !== initial)
+		: [...view.initials, initial]
+}
+
+function showAllPartners() {
+	view.initials = []
+	view.query = ''
+	view.onlyUnmatched = false
+}
+
+const allPartnersSelected = computed(() =>
+	!view.initials.length && !view.query.trim() && !view.onlyUnmatched
+)
+
+const searchRows = computed(() => {
 	const tokens = partnerSearchText(view.query).trim().split(/\s+/).filter(Boolean)
 	return directory.value.partners.filter((part) => {
+		if (view.initials.length && !view.initials.includes(nameInitial(part.name))) return false
 		if (part.id === heldPartnerId.value) return true
-		if (view.onlyUnmatched && !partnerUnmatched(part)) return false
 		if (!tokens.length) return true
 
 		const text = partnerSearchText(
@@ -89,8 +121,15 @@ const rows = computed(() => {
 	})
 })
 
+const searchUnmatchedCount = computed(() => searchRows.value.filter(partnerUnmatched).length)
+const rows = computed(() =>
+	view.onlyUnmatched
+		? searchRows.value.filter((part) => part.id === heldPartnerId.value || partnerUnmatched(part))
+		: searchRows.value
+)
+
 watch(
-	[() => view.query, () => view.onlyUnmatched],
+	[() => view.query, () => view.initials, () => view.onlyUnmatched],
 	() => { view.pagination.page = 1 }
 )
 
@@ -271,6 +310,7 @@ async function applyDialog() {
 	if (!partner) return
 
 	dialogOpen.value = false
+	view.initials = []
 	view.onlyUnmatched = false
 	view.query = partner.mailbox.id
 	$q.notify({ message: directory.value.summary, icon: 'mdi-check' })
@@ -297,6 +337,36 @@ async function applyDialog() {
 			outline no-caps color="primary" icon="mdi-account-plus-outline" label="Загрузить одного",
 			:disable="locked", @click="openSingleLoad"
 		)
+		.row.items-center(v-if="synchronizedAt")
+			.text-body2.q-ml-sm
+				| Всего #[strong {{ directory.partners.length }}] · Без сопоставления #[strong {{ unmatchedCount }}]
+			.text-caption.text-grey-8.q-ml-md {{ synchronizedAt }} · {{ directory.summary }}
+	.row.items-center.q-mb-md(v-if="directory.partners.length")
+		q-chip(
+			dense clickable color="primary" text-color="white",
+			:label="`Все — ${directory.partners.length}`",
+			:outline="!allPartnersSelected",
+			:aria-pressed="allPartnersSelected",
+			@click="showAllPartners"
+		)
+		q-chip(
+			dense clickable color="primary" text-color="white",
+			:label="`Без сопоставления — ${searchUnmatchedCount}`",
+			:outline="!view.onlyUnmatched",
+			:aria-pressed="view.onlyUnmatched",
+			@click="view.onlyUnmatched = !view.onlyUnmatched"
+		)
+		q-chip(
+			v-for="letter in alphabet",
+			:key="letter",
+			dense clickable,
+			:label="letter",
+			:color="view.initials.includes(letter) || availableInitials.has(letter) ? 'primary' : 'transparent'",
+			:text-color="view.initials.includes(letter) ? 'white' : 'grey-8'",
+			:outline="availableInitials.has(letter) && !view.initials.includes(letter)",
+			:aria-pressed="view.initials.includes(letter)",
+			@click="selectInitial(letter, $event.shiftKey)"
+		)
 
 	q-banner.bg-red-1.rounded-borders.q-mb-md(v-if="directoryState.accessError", dense inline-actions)
 		template(#avatar)
@@ -316,11 +386,6 @@ async function applyDialog() {
 	)
 		| Строки с пометкой «Проверьте» отсутствуют в последнем ответе оператора.
 
-	.row.items-center.q-gutter-x-md.q-mb-md(v-if="synchronizedAt")
-		.text-body2
-			| Всего #[strong {{ directory.partners.length }}] · Без сопоставления #[strong {{ unmatchedCount }}]
-		.text-caption.text-grey-8 {{ synchronizedAt }} · {{ directory.summary }}
-
 	.yuzdo-partners-empty(v-if="!directory.partners.length")
 		q-icon.text-grey-7(name="mdi-account-group-outline", size="36px")
 		p.q-mt-sm.q-mb-none(v-if="directoryState.loading", role="status") Загрузка контрагентов…
@@ -338,9 +403,7 @@ async function applyDialog() {
 			)
 				template(#prepend)
 					q-icon(name="mdi-magnify")
-			q-checkbox(dense, v-model="view.onlyUnmatched", label="Без сопоставления")
 		q-table.yuzdo-partner-table(
-			v-if="view.query.trim() || view.onlyUnmatched",
 			flat bordered dense separator="cell",
 			:rows="rows",
 			:columns="columns",

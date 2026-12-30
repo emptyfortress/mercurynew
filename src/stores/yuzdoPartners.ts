@@ -1,5 +1,6 @@
+import { defaultWindow, toRefs, useLocalStorage } from '@vueuse/core'
 import { defineStore } from 'pinia'
-import { reactive } from 'vue'
+import { effectScope, reactive } from 'vue'
 import { createYuzdoDirectoryStorage } from './yuzdoDirectoryStorage'
 import type { YuzdoDirectoryOption } from './yuzdoOrganizations'
 
@@ -139,10 +140,19 @@ function mergePartner(next: YuzdoPartner, previous?: YuzdoPartner): YuzdoPartner
 	}
 }
 
-function newDirectoryView() {
+function filterKey(connectionId: string) {
+	return `yuzdo-partner-filters:${connectionId}`
+}
+
+function newDirectoryView(connectionId: string) {
+	const filters = useLocalStorage(
+		filterKey(connectionId),
+		{ initials: ['А'], onlyUnmatched: false },
+		{ writeDefaults: false, mergeDefaults: true, flush: 'sync' }
+	)
 	return reactive({
+		...toRefs(filters),
 		query: '',
-		onlyUnmatched: false,
 		pagination: { page: 1, rowsPerPage: 20 },
 		expandedDivisions: new Set<string>(),
 		expandedSenders: new Set<string>(),
@@ -151,7 +161,11 @@ function newDirectoryView() {
 
 export const useYuzdoPartners = defineStore('yuzdoPartners', () => {
 	const storage = createYuzdoDirectoryStorage('yuzdo-partners', emptyDirectory)
-	const views = new Map<string, ReturnType<typeof newDirectoryView>>()
+	const viewScope = effectScope()
+	const views = new Map<string, {
+		view: ReturnType<typeof newDirectoryView>
+		scope: ReturnType<typeof effectScope>
+	}>()
 
 	function directoryFor(connectionId: string) {
 		return storage.entryFor(connectionId).state
@@ -159,10 +173,11 @@ export const useYuzdoPartners = defineStore('yuzdoPartners', () => {
 
 	function viewFor(connectionId: string) {
 		const existing = views.get(connectionId)
-		if (existing) return existing
+		if (existing) return existing.view
 
-		const view = newDirectoryView()
-		views.set(connectionId, view)
+		const scope = viewScope.run(() => effectScope())!
+		const view = scope.run(() => newDirectoryView(connectionId))!
+		views.set(connectionId, { view, scope })
 		return view
 	}
 
@@ -207,9 +222,16 @@ export const useYuzdoPartners = defineStore('yuzdoPartners', () => {
 		const summary = result === 'empty'
 			? 'Оператор вернул пустой список'
 			: added || changed ? `Добавлено: ${added} · Изменено: ${changed}` : 'Изменений нет'
-		storage.saveDirectory(connectionId, {
+		const saved = storage.saveDirectory(connectionId, {
 			partners, syncedAt: Date.now(), syncedLogin: login, loadedAll: true, summary,
 		})
+		if (saved && result === 'sample') {
+			const view = viewFor(connectionId)
+			view.query = ''
+			view.initials = ['А']
+			view.onlyUnmatched = false
+			view.pagination.page = 1
+		}
 	}
 
 	async function loadOne(connectionId: string, login: string, selection: PartnerCatalogEntry) {
@@ -254,7 +276,13 @@ export const useYuzdoPartners = defineStore('yuzdoPartners', () => {
 
 	function removeDirectory(connectionId: string) {
 		storage.removeDirectory(connectionId)
+		views.get(connectionId)?.scope.stop()
 		views.delete(connectionId)
+		try {
+			defaultWindow?.localStorage.removeItem(filterKey(connectionId))
+		} catch (error) {
+			console.error(error)
+		}
 	}
 
 	return { directoryFor, viewFor, load, loadOne, removeDirectory, saveChange: storage.saveChange }
