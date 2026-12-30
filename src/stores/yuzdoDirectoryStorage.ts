@@ -1,4 +1,5 @@
 import { defaultWindow, StorageSerializers, useLocalStorage } from '@vueuse/core'
+import { uid } from 'quasar'
 import { computed, effectScope, reactive } from 'vue'
 
 export function writeYuzdoSettings(key: string, value: unknown) {
@@ -13,7 +14,29 @@ export function writeYuzdoSettings(key: string, value: unknown) {
 	}
 }
 
-export function createYuzdoDirectoryStorage<Directory>(prefix: string, empty: Directory) {
+export function demoBoxId(guid = uid()) {
+	return `${guid.replaceAll('-', '').toLowerCase()}@diadoc.ru`
+}
+
+export function migrateDemoMailboxIds<Row extends { mailbox: { id: string } }>(rows: Row[]): Row[] {
+	const guidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
+	let changed = false
+	const migrated = rows.map((row) => {
+		const id = row.mailbox.id
+		const isGuid = guidPattern.test(id)
+		if (!isGuid && !(id.startsWith('demo-') && id.endsWith('@diadoc.ru'))) return row
+
+		changed = true
+		return { ...row, mailbox: { ...row.mailbox, id: demoBoxId(isGuid ? id : undefined) } }
+	})
+	return changed ? migrated : rows
+}
+
+export function createYuzdoDirectoryStorage<Directory>(
+	prefix: string,
+	empty: Directory,
+	migrate?: (directory: Directory) => Directory
+) {
 	const storageScope = effectScope()
 	const keyFor = (connectionId: string) => `${prefix}:${connectionId}`
 
@@ -24,11 +47,19 @@ export function createYuzdoDirectoryStorage<Directory>(prefix: string, empty: Di
 			null,
 			{ serializer: StorageSerializers.object, writeDefaults: false, deep: false }
 		))!
+		let saveError = ''
+		if (migrate && saved.value) {
+			const migrated = migrate(saved.value)
+			if (migrated !== saved.value) {
+				saveError = writeYuzdoSettings(keyFor(connectionId), migrated)
+				saved.value = migrated
+			}
+		}
 		const state = reactive({
 			data: computed(() => saved.value ?? empty),
 			loading: false,
 			accessError: false,
-			saveError: '',
+			saveError,
 		})
 		return { saved, state, scope }
 	}

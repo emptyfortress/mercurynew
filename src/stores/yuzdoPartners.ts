@@ -1,7 +1,7 @@
 import { defaultWindow, toRefs, useLocalStorage } from '@vueuse/core'
 import { defineStore } from 'pinia'
 import { effectScope, reactive } from 'vue'
-import { createYuzdoDirectoryStorage } from './yuzdoDirectoryStorage'
+import { createYuzdoDirectoryStorage, demoBoxId, migrateDemoMailboxIds } from './yuzdoDirectoryStorage'
 import type { YuzdoDirectoryOption } from './yuzdoOrganizations'
 
 interface TaxDetails {
@@ -90,7 +90,12 @@ const senderLinks = [
 	['vector', 'granite'],
 ]
 
-function demoPartner(entry: PartnerCatalogEntry, index: number, refreshed: boolean): YuzdoPartner {
+function demoPartner(
+	entry: PartnerCatalogEntry,
+	index: number,
+	refreshed: boolean,
+	mailboxId = demoBoxId()
+): YuzdoPartner {
 	const { id, inn } = entry
 	const divisions = divisionCatalog.filter((division) => division.id.startsWith(`${id}-`))
 	const kpp = index % 7 === 6 ? '770501002' : entry.kpp
@@ -101,7 +106,7 @@ function demoPartner(entry: PartnerCatalogEntry, index: number, refreshed: boole
 		kpp,
 		matchId: id === 'partner-3' ? 'partner-2' : kpp === entry.kpp ? id : null,
 		mailbox: {
-			id: `demo-recipient-${id}@diadoc.ru`,
+			id: mailboxId,
 			name: `Ящик ${entry.label}`,
 			senderIds: senderLinks[index % senderLinks.length],
 		},
@@ -160,7 +165,10 @@ function newDirectoryView(connectionId: string) {
 }
 
 export const useYuzdoPartners = defineStore('yuzdoPartners', () => {
-	const storage = createYuzdoDirectoryStorage('yuzdo-partners', emptyDirectory)
+	const storage = createYuzdoDirectoryStorage('yuzdo-partners', emptyDirectory, (directory) => {
+		const partners = migrateDemoMailboxIds(directory.partners)
+		return partners === directory.partners ? directory : { ...directory, partners }
+	})
 	const viewScope = effectScope()
 	const views = new Map<string, {
 		view: ReturnType<typeof newDirectoryView>
@@ -204,7 +212,9 @@ export const useYuzdoPartners = defineStore('yuzdoPartners', () => {
 			: bulkCatalog
 		const incoming = result === 'empty'
 			? []
-			: catalog.map((entry, index) => demoPartner(entry, index, directory.loadedAll))
+			: catalog.map((entry, index) =>
+				demoPartner(entry, index, directory.loadedAll, previousById.get(entry.id)?.mailbox.id)
+			)
 
 		let added = 0
 		let changed = 0
@@ -249,12 +259,13 @@ export const useYuzdoPartners = defineStore('yuzdoPartners', () => {
 		const index = partnersInDocsvision.findIndex(({ id }) => id === selection.id)
 		const candidate = partnersInDocsvision[index]
 		if (!candidate) return null
-		const next = demoPartner(candidate, index, directory.loadedAll)
+		const partners = [...directory.partners]
+		const existingIndex = partners.findIndex(({ id }) => id === candidate.id)
+		const previous = partners[existingIndex]
+		const next = demoPartner(candidate, index, directory.loadedAll, previous?.mailbox.id)
 		if (next.inn !== selection.inn || next.kpp !== selection.kpp) return null
 
-		const partners = [...directory.partners]
-		const existingIndex = directory.partners.findIndex(({ id }) => id === next.id)
-		const partner = mergePartner(next, partners[existingIndex])
+		const partner = mergePartner(next, previous)
 		partner.matchId = selection.id
 		if (partners.some((record) =>
 			record.id !== partner.id && record.matchId === selection.id && record.defaultReceiver

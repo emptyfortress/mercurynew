@@ -35,18 +35,19 @@ const synchronizedAt = computed(() =>
 )
 
 const columns: QTableColumn<YuzdoPartner>[] = [
-	{ name: 'operator', label: 'Контрагент у оператора', field: 'name', align: 'left',
-		headerStyle: 'width: 21%' },
-	{ name: 'docsvision', label: 'Контрагент в Docsvision', field: 'matchId', align: 'left',
-		headerStyle: 'width: 20%' },
-	{ name: 'inn', label: 'ИНН', field: 'inn', align: 'left', headerStyle: 'width: 11%' },
-	{ name: 'kpp', label: 'КПП', field: 'kpp', align: 'left', headerStyle: 'width: 10%' },
-	{ name: 'mailbox', label: 'Ящик получателя', field: (row) => row.mailbox.name, align: 'left',
-		headerStyle: 'width: 18%' },
+	{ name: 'inn', label: 'ИНН', field: 'inn', align: 'left',
+		headerClasses: 'yuzdo-tax-column' },
+	{ name: 'kpp', label: 'КПП', field: 'kpp', align: 'left',
+		headerClasses: 'yuzdo-tax-column yuzdo-kpp-column' },
+	{ name: 'operator', label: 'Контрагент у оператора', field: 'name', align: 'left' },
+	{ name: 'mapping', label: '', field: 'matchId', align: 'center',
+		headerStyle: 'width: 40px', headerClasses: 'yuzdo-partner-gap' },
+	{ name: 'docsvision', label: 'Контрагент в Docsvision', field: 'matchId', align: 'left' },
+	{ name: 'mailbox', label: 'Ящик получателя', field: (row) => row.mailbox.name, align: 'left' },
 	{ name: 'id', label: 'Идентификатор ящика', field: (row) => row.mailbox.id, align: 'left',
-		headerStyle: 'width: 12%' },
+		headerStyle: 'box-sizing: border-box; width: 180px' },
 	{ name: 'default', label: 'Ящик по умолчанию', field: 'defaultReceiver', align: 'center',
-		headerStyle: 'width: 8%' },
+		headerStyle: 'width: 80px', headerClasses: 'q-px-xs' },
 ]
 const pageSizes = [20, 50, 100]
 const paginationLabel = (first: number, last: number, total: number) => `${first}–${last} из ${total}`
@@ -404,7 +405,7 @@ async function applyDialog() {
 				template(#prepend)
 					q-icon(name="mdi-magnify")
 		q-table.yuzdo-partner-table(
-			flat bordered dense separator="cell",
+			flat dense wrap-cells separator="cell",
 			:rows="rows",
 			:columns="columns",
 			row-key="id",
@@ -416,6 +417,10 @@ async function applyDialog() {
 		)
 			template(#body="scope")
 				q-tr(:props="scope", :key="scope.row.id")
+					q-td(key="inn", :props="scope")
+						YuzdoCellValue(:value="scope.row.inn")
+					q-td(key="kpp", :props="scope")
+						YuzdoCellValue(:value="scope.row.kpp")
 					q-td(key="operator", :props="scope")
 						.row.items-center.no-wrap
 							q-btn(
@@ -428,6 +433,8 @@ async function applyDialog() {
 							)
 							YuzdoCellValue(:value="scope.row.name")
 						q-badge(v-if="scope.row.missing", outline color="negative") Проверьте
+					q-td.yuzdo-partner-gap.q-td--no-hover.q-px-none(key="mapping", :props="scope")
+						q-icon(name="mdi-arrow-right-thick", color="primary", size="16px", aria-hidden="true")
 					q-td(key="docsvision", :props="scope")
 						YuzdoDirectoryCell(
 							:model-value="scope.row.matchId",
@@ -439,10 +446,6 @@ async function applyDialog() {
 						q-badge(v-if="heldPartnerId === scope.row.id", outline color="positive") Сопоставлено
 						.yuzdo-save-error.text-caption.text-negative(v-if="cellFailed(scope.row, 'matchId')", role="status")
 							| Не удалось сохранить. {{ failedCell?.error }}
-					q-td(key="inn", :props="scope")
-						YuzdoCellValue(:value="scope.row.inn")
-					q-td(key="kpp", :props="scope")
-						YuzdoCellValue(:value="scope.row.kpp")
 					q-td(key="mailbox", :props="scope")
 						.row.items-center.no-wrap
 							q-btn(
@@ -453,8 +456,8 @@ async function applyDialog() {
 								@click="toggle(view.expandedSenders, scope.row.id)"
 							)
 							YuzdoCellValue(:value="scope.row.mailbox.name")
-					q-td(key="id", :props="scope")
-						YuzdoCellValue(:value="scope.row.mailbox.id", truncate)
+					q-td.yuzdo-mailbox-id(key="id", :props="scope")
+						YuzdoCellValue(:value="scope.row.mailbox.id", truncate="middle")
 					q-td(key="default", :props="scope")
 						q-checkbox(
 							dense, :model-value="Boolean(scope.row.matchId && scope.row.defaultReceiver)",
@@ -470,9 +473,15 @@ async function applyDialog() {
 						:key="`${scope.row.id}-${division.id}`",
 						:props="scope"
 					)
+						q-td(key="inn", :props="scope")
+							YuzdoCellValue(:value="division.inn")
+						q-td(key="kpp", :props="scope")
+							YuzdoCellValue(:value="division.kpp")
 						q-td(key="operator", :props="scope")
 							div(:style="{ paddingLeft: `${1.25 + 0.75 * division.depth}rem` }")
 								YuzdoCellValue(:value="division.name")
+						q-td.yuzdo-partner-gap.q-td--no-hover.q-px-none(key="mapping", :props="scope")
+							q-icon(name="mdi-arrow-right-thick", color="primary", size="16px", aria-hidden="true")
 						q-td(key="docsvision", :props="scope")
 							YuzdoDirectoryCell(
 								:model-value="division.matchId",
@@ -483,16 +492,12 @@ async function applyDialog() {
 							)
 							.yuzdo-save-error.text-caption.text-negative(v-if="cellFailed(division, 'matchId')", role="status")
 								| Не удалось сохранить. {{ failedCell?.error }}
-						q-td(key="inn", :props="scope")
-							YuzdoCellValue(:value="division.inn")
-						q-td(key="kpp", :props="scope")
-							YuzdoCellValue(:value="division.kpp")
 						q-td(key="mailbox", :props="scope")
 						q-td(key="id", :props="scope")
 						q-td(key="default", :props="scope")
 				template(v-if="view.expandedSenders.has(scope.row.id)")
 					q-tr.yuzdo-partner-details(:key="`${scope.row.id}-senders`", :props="scope")
-						q-td(colspan="7")
+						q-td(:colspan="columns.length")
 							.text-subtitle2.q-mb-xs Доступные ящики отправителя
 							p.q-ma-none(v-if="!scope.row.mailbox.senderIds.length")
 								| Для этого получателя нет доступных ящиков отправителя.
@@ -509,15 +514,16 @@ async function applyDialog() {
 						:key="`${scope.row.id}-sender-${sender.id}`",
 						:props="scope"
 					)
-						q-td(key="operator", :props="scope")
-							YuzdoCellValue(:value="sender.name")
-						q-td(key="docsvision", :props="scope")
 						q-td(key="inn", :props="scope")
 						q-td(key="kpp", :props="scope")
+						q-td(key="operator", :props="scope")
+							YuzdoCellValue(:value="sender.name")
+						q-td.yuzdo-partner-gap.q-td--no-hover.q-px-none(key="mapping", :props="scope")
+						q-td(key="docsvision", :props="scope")
 						q-td(key="mailbox", :props="scope")
 							YuzdoCellValue(:value="sender.mailbox.name")
-						q-td(key="id", :props="scope")
-							YuzdoCellValue(:value="sender.mailbox.id", truncate)
+						q-td.yuzdo-mailbox-id(key="id", :props="scope")
+							YuzdoCellValue(:value="sender.mailbox.id", truncate="middle")
 						q-td(key="default", :props="scope")
 
 	q-dialog(
@@ -594,27 +600,52 @@ async function applyDialog() {
 }
 
 .yuzdo-partner-table {
-	border-color: var(--my-border-color);
+	--yuzdo-cell-background: #fff;
+	background: transparent;
+
+	&.q-dark {
+		--yuzdo-cell-background: var(--q-dark);
+	}
 }
 
-.yuzdo-partner-table :deep(.q-table) {
-	table-layout: fixed;
-	min-width: 66rem;
+.yuzdo-partner-table :deep(table) {
+	table-layout: auto;
+	min-width: 71rem;
 }
 
 .yuzdo-partner-table :deep(th),
 .yuzdo-partner-table :deep(td) {
 	padding: 0.4rem 0.5rem;
-	border-color: var(--my-border-color);
-	white-space: normal;
 }
 
 .yuzdo-partner-table :deep(th) {
+	white-space: normal;
 	font-weight: 600;
 }
 
+.yuzdo-partner-table :deep(.yuzdo-tax-column) {
+	box-sizing: content-box;
+	width: 100px;
+}
+
+.yuzdo-partner-table :deep(.yuzdo-kpp-column) {
+	width: 95px;
+}
+
+.yuzdo-mailbox-id :deep(.yuzdo-cell-value) {
+	contain: inline-size;
+}
+
+.yuzdo-partner-table :deep(:is(th, td):not(.yuzdo-partner-gap)) {
+	background-color: var(--yuzdo-cell-background);
+}
+
+.yuzdo-partner-table :deep(.yuzdo-partner-gap) {
+	background-color: transparent;
+}
+
 .yuzdo-partner-details {
-	background: var(--bgLight, #edf0f8);
+	--yuzdo-cell-background: var(--bgLight, #edf0f8);
 }
 
 .yuzdo-partner-dialog {

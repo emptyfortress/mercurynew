@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { createYuzdoDirectoryStorage } from './yuzdoDirectoryStorage'
+import { createYuzdoDirectoryStorage, demoBoxId, migrateDemoMailboxIds } from './yuzdoDirectoryStorage'
 
 export interface YuzdoDirectoryOption {
 	id: string
@@ -104,9 +104,11 @@ const emptyDirectory: OrganizationDirectory = {
 	summary: '',
 }
 
-function demoOrganizations(connectionId: string, refreshed: boolean) {
+function demoOrganizations(previous: YuzdoOrganization[]) {
+	const refreshed = previous.length > 0
+	const mailboxIds = new Map(previous.map(({ id, mailbox }) => [id, mailbox.id]))
 	function mailbox(id: string, name: string): YuzdoMailbox {
-		return { id: `demo-${connectionId}-${id}@diadoc.ru`, name, receiving: null }
+		return { id: mailboxIds.get(id) ?? demoBoxId(), name, receiving: null }
 	}
 
 	function row(id: string, name: string, inn: string, kpp: string): DirectoryRow {
@@ -180,7 +182,10 @@ function mergeRows<T extends DirectoryRow>(
 
 export const useYuzdoOrganizations = defineStore('yuzdoOrganizations', () => {
 	const { entryFor, isCurrent, removeDirectory, saveDirectory, saveChange } = createYuzdoDirectoryStorage(
-		'yuzdo-organizations', emptyDirectory
+		'yuzdo-organizations', emptyDirectory, (directory) => {
+			const organizations = migrateDemoMailboxIds(directory.organizations)
+			return organizations === directory.organizations ? directory : { ...directory, organizations }
+		}
 	)
 
 	function directoryFor(connectionId: string) {
@@ -205,7 +210,7 @@ export const useYuzdoOrganizations = defineStore('yuzdoOrganizations', () => {
 		}
 
 		const previous = state.data.organizations
-		const incoming = result === 'empty' ? [] : demoOrganizations(connectionId, previous.length > 0)
+		const incoming = result === 'empty' ? [] : demoOrganizations(previous)
 		const organizations = mergeRows(previous, incoming, (next, old) => {
 			const sameMailbox = next.mailbox.id === old.mailbox.id
 			return {

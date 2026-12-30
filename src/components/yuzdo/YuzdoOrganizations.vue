@@ -300,17 +300,17 @@ function applyDialog() {
 		p.q-mt-sm.q-mb-none(v-else-if="directory.syncedAt !== null") Оператор вернул пустой список.
 		p.q-mt-sm.q-mb-none(v-else) Организации и ящики ещё не загружены.
 
-	q-markup-table.yuzdo-organization-table(v-else-if="rows.length", flat dense separator="cell")
+	q-markup-table.yuzdo-organization-table(v-else-if="rows.length", flat dense wrap-cells separator="cell")
 		colgroup
 			col
 			col
-			col(style="width: 14%")
-			col(style="width: 40px")
-			col(style="width: 12%")
-			col(style="width: 10.5%")
-			col(style="width: 10.5%")
-			col(style="width: 10%")
 			col
+			col(style="width: 40px")
+			col
+			col
+			col
+			col
+			col(style="width: 180px")
 			col(style="width: 80px")
 		thead
 			tr
@@ -409,7 +409,7 @@ function applyDialog() {
 				template(v-if="row.kind === 'organization'")
 					td
 						YuzdoCellValue(:value="row.source.mailbox.name")
-					td
+					td.yuzdo-mailbox-id
 						YuzdoCellValue(:value="row.source.mailbox.id", truncate="middle")
 					td.text-center
 						q-checkbox(
@@ -490,7 +490,7 @@ function applyDialog() {
 }
 
 .yuzdo-organization-table :deep(table) {
-	table-layout: fixed;
+	table-layout: auto;
 	min-width: 71rem;
 }
 
@@ -511,6 +511,10 @@ function applyDialog() {
 
 .yuzdo-kpp-column {
 	width: 95px;
+}
+
+.yuzdo-mailbox-id :deep(.yuzdo-cell-value) {
+	contain: inline-size;
 }
 
 .yuzdo-organization-table :deep(:is(th, td):not(.yuzdo-organization-gap)) {
