@@ -83,7 +83,8 @@ const availableInitials = computed(() =>
 	new Set(directory.value.partners.map(({ name }) => nameInitial(name)))
 )
 
-function selectInitial(initial: string, extendSelection: boolean) {
+function selectInitial(initial: string, event: Event) {
+	const extendSelection = 'shiftKey' in event && event.shiftKey === true
 	if (!extendSelection) {
 		view.initials = [initial]
 		return
@@ -366,7 +367,7 @@ async function applyDialog() {
 			:text-color="view.initials.includes(letter) ? 'white' : 'grey-8'",
 			:outline="availableInitials.has(letter) && !view.initials.includes(letter)",
 			:aria-pressed="view.initials.includes(letter)",
-			@click="selectInitial(letter, $event.shiftKey)"
+			@click="selectInitial(letter, $event)"
 		)
 
 	q-banner.bg-red-1.rounded-borders.q-mb-md(v-if="directoryState.accessError", dense inline-actions)

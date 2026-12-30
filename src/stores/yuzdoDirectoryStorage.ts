@@ -15,7 +15,7 @@ export function writeYuzdoSettings(key: string, value: unknown) {
 }
 
 export function demoBoxId(guid = uid()) {
-	return `${guid.replaceAll('-', '').toLowerCase()}@diadoc.ru`
+	return `${guid.replace(/-/g, '').toLowerCase()}@diadoc.ru`
 }
 
 export function migrateDemoMailboxIds<Row extends { mailbox: { id: string } }>(rows: Row[]): Row[] {
