@@ -45,7 +45,7 @@ const columns: QTableColumn<YuzdoPartner>[] = [
 	{ name: 'docsvision', label: 'Контрагент в Docsvision', field: 'matchId', align: 'left' },
 	{ name: 'mailbox', label: 'Ящик получателя', field: (row) => row.mailbox.name, align: 'left' },
 	{ name: 'id', label: 'Идентификатор ящика', field: (row) => row.mailbox.id, align: 'left',
-		headerStyle: 'box-sizing: border-box; width: 180px' },
+		headerStyle: 'box-sizing: border-box; min-width: 180px' },
 	{ name: 'default', label: 'Ящик по умолчанию', field: 'defaultReceiver', align: 'center',
 		headerStyle: 'width: 80px', headerClasses: 'q-px-xs' },
 ]
@@ -456,7 +456,7 @@ async function applyDialog() {
 								@click="toggle(view.expandedSenders, scope.row.id)"
 							)
 							YuzdoCellValue(:value="scope.row.mailbox.name")
-					q-td.yuzdo-mailbox-id(key="id", :props="scope")
+					q-td(key="id", :props="scope")
 						YuzdoCellValue(:value="scope.row.mailbox.id", truncate="middle")
 					q-td(key="default", :props="scope")
 						q-checkbox(
@@ -522,7 +522,7 @@ async function applyDialog() {
 						q-td(key="docsvision", :props="scope")
 						q-td(key="mailbox", :props="scope")
 							YuzdoCellValue(:value="sender.mailbox.name")
-						q-td.yuzdo-mailbox-id(key="id", :props="scope")
+						q-td(key="id", :props="scope")
 							YuzdoCellValue(:value="sender.mailbox.id", truncate="middle")
 						q-td(key="default", :props="scope")
 
@@ -630,10 +630,6 @@ async function applyDialog() {
 
 .yuzdo-partner-table :deep(.yuzdo-kpp-column) {
 	width: 95px;
-}
-
-.yuzdo-mailbox-id :deep(.yuzdo-cell-value) {
-	contain: inline-size;
 }
 
 .yuzdo-partner-table :deep(:is(th, td):not(.yuzdo-partner-gap)) {

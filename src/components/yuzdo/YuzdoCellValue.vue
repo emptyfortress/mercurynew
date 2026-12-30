@@ -47,12 +47,14 @@ onBeforeUnmount(() => clearTimeout(timer))
 
 <template lang="pug">
 .yuzdo-cell-value(:class="{ 'yuzdo-cell-value--copied': copied }")
-	.yuzdo-cell-content(:class="{ ellipsis: truncate === true }")
+	.yuzdo-cell-content(
+		:class="{ ellipsis: truncate === true, 'yuzdo-cell-content--middle': truncate === 'middle' }",
+		:title="truncate === 'middle' ? value : undefined"
+	)
 		slot
 			span.yuzdo-cell-middle(
 				v-if="truncate === 'middle' && value",
-				ref="middleValue",
-				:title="value"
+				ref="middleValue"
 			)
 				span.yuzdo-cell-measure(ref="fullValue", aria-hidden="true") {{ value }}
 				span.yuzdo-cell-start {{ valueParts[0] }}
@@ -87,11 +89,25 @@ onBeforeUnmount(() => clearTimeout(timer))
 	overflow-wrap: anywhere;
 }
 
+.yuzdo-cell-content--middle {
+	flex: 1 1 auto;
+
+	// Give auto-layout tables a breakable sizing copy of the value.
+	&::before {
+		content: attr(title);
+		display: block;
+		height: 0;
+		overflow: hidden;
+		visibility: hidden;
+	}
+}
+
 .yuzdo-cell-middle {
 	position: relative;
 	display: flex;
 	overflow: hidden;
 	white-space: nowrap;
+	contain: inline-size;
 }
 
 .yuzdo-cell-measure {
@@ -103,7 +119,10 @@ onBeforeUnmount(() => clearTimeout(timer))
 
 .yuzdo-cell-ellipsis {
 	flex: none;
-	margin-inline: 0.125rem;
+	margin-inline: 4px;
+	padding-inline: 4px;
+	border-radius: 4px;
+	background-color: color-mix(in srgb, currentColor 12%, transparent);
 }
 
 .yuzdo-cell-start,

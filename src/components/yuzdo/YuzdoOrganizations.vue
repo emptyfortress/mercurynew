@@ -310,7 +310,7 @@ function applyDialog() {
 			col
 			col
 			col
-			col(style="width: 180px")
+			col
 			col(style="width: 80px")
 		thead
 			tr
@@ -322,7 +322,7 @@ function applyDialog() {
 				th.text-left(scope="col") Получение документов
 				th.text-left(scope="col") Группа получателей
 				th.text-left(scope="col") Ящик
-				th.text-left(scope="col") Идентификатор ящика
+				th.yuzdo-mailbox-id.text-left(scope="col") Идентификатор ящика
 				th.text-center.q-px-xs(scope="col") Ящик по умолчанию
 		tbody
 			tr(
@@ -409,7 +409,7 @@ function applyDialog() {
 				template(v-if="row.kind === 'organization'")
 					td
 						YuzdoCellValue(:value="row.source.mailbox.name")
-					td.yuzdo-mailbox-id
+					td
 						YuzdoCellValue(:value="row.source.mailbox.id", truncate="middle")
 					td.text-center
 						q-checkbox(
@@ -513,8 +513,9 @@ function applyDialog() {
 	width: 95px;
 }
 
-.yuzdo-mailbox-id :deep(.yuzdo-cell-value) {
-	contain: inline-size;
+.yuzdo-mailbox-id {
+	box-sizing: border-box;
+	min-width: 180px;
 }
 
 .yuzdo-organization-table :deep(:is(th, td):not(.yuzdo-organization-gap)) {
